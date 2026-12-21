@@ -1,0 +1,13 @@
+2021 12 refits. End return % {'logistic': 19.6, 'hist_gradient_boosting': -26.77, 'buy_and_hold': 59.82}
+2022 12 refits. End return % {'logistic': -6.69, 'hist_gradient_boosting': -52.9, 'buy_and_hold': -64.68}
+2023 12 refits. End return % {'logistic': 12.2, 'hist_gradient_boosting': -9.52, 'buy_and_hold': 154.8}
+['model', 'PT z signal', 'nominal p', 'rho', 'rho: share of paths with a correlation at least as large (%)', 'calibrated p signal', 'calibrated p signal, standard error', 'calibrated p signal, Holm (16)'] ['XGB-price', np.float64(2.4832345704962737), np.float64(0.006509766117545745), np.float64(0.06852550571149506), np.float64(20.4405), np.float64(0.015639926357936478), np.float64(0.00014078594724577717), np.float64(0.23459889536904716)]
+1d BTC 5-period mean log-return RMSE {'TCN': 0.033054, 'TBATS': 0.033139, 'ARIMA': 0.033144, 'LSTM': 0.033184, 'GRU': 0.033234, 'Prophet': 0.033386, 'RNN': 0.033636, 'LightGBM': 0.033794, 'RandomForest': 0.0346, 'XGB': 0.036566, 'NHiTS': 0.046038, 'TFT': 0.051482, 'NBEATS': 0.052275}
+1d ETH 5-period mean log-return RMSE {'TBATS': 0.042035, 'ARIMA': 0.042175, 'LSTM': 0.042242, 'Prophet': 0.042623, 'RandomForest': 0.042751, 'GRU': 0.042838, 'RNN': 0.043671, 'TCN': 0.043701, 'LightGBM': 0.044391, 'NHiTS': 0.044687, 'XGB': 0.047894, 'TFT': 0.06571, 'NBEATS': 0.066125}
+4h BTC 5-period mean log-return RMSE {'LightGBM': 0.010697, 'GRU': 0.010716, 'RandomForest': 0.010721, 'TBATS': 0.010749, 'RNN': 0.010776, 'LSTM': 0.010811, 'ARIMA': 0.01083, 'XGB': 0.011011, 'NHiTS': 0.011093, 'TCN': 0.011701, 'Prophet': 0.012087, 'NBEATS': 0.040883, 'TFT': 0.049322}
+4h ETH 5-period mean log-return RMSE {'LightGBM': 0.011778, 'TBATS': 0.011789, 'XGB': 0.011792, 'Prophet': 0.011812, 'RNN': 0.011842, 'LSTM': 0.011895, 'GRU': 0.011902, 'ARIMA': 0.011913, 'TCN': 0.011948, 'RandomForest': 0.011975, 'NHiTS': 0.015448, 'TFT': 0.02523, 'NBEATS': 0.036149}
+Isolated Awesome-TradingAI metric    turnover     cost       equity
+0       0.5  0.00075  9992.500000
+1       0.0  0.00000  9992.500000
+2       0.5  0.00075  9985.005625
+Isolated Freqtrade flagged ['leaky']

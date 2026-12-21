@@ -8,9 +8,9 @@ from datetime import datetime, timezone
 import pandas as pd
 
 from config import HEADLINE_FILE
-from journal import append_csv
-from ledger import locked
-from market import get_news
+from trading.journal import append_csv
+from trading.ledger import locked
+from trading.market import get_news
 
 
 def save_headlines(items, path=HEADLINE_FILE):

@@ -1,0 +1,27 @@
+{
+  "coin": "ETH",
+  "mode": "fixed",
+  "features": [
+    "dist_sma20",
+    "dist_sma50",
+    "ema12_26",
+    "macd_hist",
+    "rsi14",
+    "bollinger_pos",
+    "atr14",
+    "volume_change",
+    "ret_1h",
+    "ret_4h",
+    "ret_12h",
+    "ret_24h",
+    "ret_7d",
+    "volatility_24h",
+    "btc_eth_corr"
+  ],
+  "train_rows": 64114,
+  "validation_rows": 8736,
+  "leaf": 400,
+  "depth": 4,
+  "trees": 106,
+  "epoch": 4
+}

@@ -10,7 +10,7 @@ import json
 import pandas as pd
 
 from config import BACKTEST_FILE, COINS, LOG_FILE, OUTCOME_FILE
-from market import get_candles
+from trading.market import get_candles
 
 HOURS = 24
 ENOUGH = 100      # answers needed before the table means much

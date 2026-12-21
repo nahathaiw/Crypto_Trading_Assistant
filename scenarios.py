@@ -6,9 +6,9 @@ from collections import Counter
 from datetime import datetime, timezone
 
 import cpi
-import llm
+from trading import llm
 from config import DATA, EVENTS, MAX_COIN_PCT, MAX_PCT_PER_TRADE, MAX_TRADES_PER_DAY, MODEL, SCENARIO_FILE
-from ledger import PaperLedger
+from trading.ledger import PaperLedger
 
 
 def ind(price, sma20, sma50, rsi14, d1, d7):

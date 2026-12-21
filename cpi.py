@@ -64,7 +64,7 @@ def check_official(df):
 
 
 def reactions(df):
-    from features import load_history
+    from trading.ml.features import load_history
     for coin, h in load_history().items():
         for _, r in df[df["cpi_mom"].notna()].iterrows():
             t = r["released_utc"].floor("h")      # the hourly candle that contains the release; its open is before it

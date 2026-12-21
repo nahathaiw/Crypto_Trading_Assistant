@@ -11,29 +11,29 @@ import torch
 from xgboost import XGBClassifier
 
 from config import COINS, ROOT
-from features import CLASSES, FEATURES, ML_COINS, build_features, hourly
-from lstm_model import PriceLSTM, softmax_predict, windows
-from market import get_candles
+from trading.ml.features import CLASSES, FEATURES, ML_COINS, build_features, hourly
+from trading.ml.lstm_model import PriceLSTM, softmax_predict, windows
+from trading.market import get_candles
 
 MODELS = ROOT / "models"
 NAMES = ["random_forest", "xgboost", "lstm"]
 
 
 @functools.cache
-def load():
-    rf = joblib.load(MODELS / "random_forest.joblib")
+def load(directory=MODELS):
+    rf = joblib.load(directory / "random_forest.joblib")
     rf.n_jobs = 1
     xgb = XGBClassifier()
-    xgb.load_model(MODELS / "xgboost.json")
-    d = torch.load(MODELS / "lstm.pt", weights_only=True)
+    xgb.load_model(directory / "xgboost.json")
+    d = torch.load(directory / "lstm.pt", weights_only=True)
     net = PriceLSTM(len(FEATURES))
     net.load_state_dict(d["state"])
     return rf, xgb, net, d["mean"].numpy(), d["std"].numpy()
 
 
-def predict_frame(features, rows):
+def predict_frame(features, rows, directory=MODELS):
     """Probabilities for the given row numbers: {model: array (n, 3)}. Rows with missing data are NaN."""
-    rf, xgb, net, mean, std = load()
+    rf, xgb, net, mean, std = load(directory)
     rows, out = np.asarray(rows), {n: np.full((len(rows), 3), np.nan) for n in NAMES}
     x = features.iloc[rows]
     ok = x.notna().all(axis=1).to_numpy()

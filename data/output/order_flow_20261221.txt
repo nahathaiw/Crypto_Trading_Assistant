@@ -1,0 +1,56 @@
+BTC off-grid rows excluded 43
+BTC 81258 archive rows verified
+test 2026-07-01 00:00:00+00:00 2026-11-30 23:00:00+00:00 3672 hours 153 daily
+seed 0
+BTC base hourly accuracy=50.599% logloss=1.019958
+BTC base daily accuracy=54.248% logloss=0.996024
+BTC flow hourly accuracy=51.035% logloss=1.015113
+BTC flow daily accuracy=52.941% logloss=0.984410
+seed 1
+BTC base hourly accuracy=50.300% logloss=1.014266
+BTC base daily accuracy=52.941% logloss=0.988996
+BTC flow hourly accuracy=50.735% logloss=1.017815
+BTC flow daily accuracy=53.595% logloss=0.994528
+seed 2
+BTC base hourly accuracy=50.354% logloss=1.017340
+BTC base daily accuracy=54.248% logloss=0.992754
+BTC flow hourly accuracy=50.626% logloss=1.015942
+BTC flow daily accuracy=52.941% logloss=0.986891
+seed 3
+BTC base hourly accuracy=50.463% logloss=1.015165
+BTC base daily accuracy=54.248% logloss=0.989994
+BTC flow hourly accuracy=50.490% logloss=1.017607
+BTC flow daily accuracy=52.941% logloss=0.994334
+seed 4
+BTC base hourly accuracy=50.354% logloss=1.016761
+BTC base daily accuracy=54.248% logloss=0.994210
+BTC flow hourly accuracy=50.463% logloss=1.016834
+BTC flow daily accuracy=54.248% logloss=0.990368
+ETH off-grid rows excluded 43
+ETH 81258 archive rows verified
+test 2026-07-01 00:00:00+00:00 2026-11-30 23:00:00+00:00 3672 hours 153 daily
+seed 0
+ETH base hourly accuracy=42.484% logloss=1.076833
+ETH base daily accuracy=43.791% logloss=1.057231
+ETH flow hourly accuracy=42.947% logloss=1.076360
+ETH flow daily accuracy=45.098% logloss=1.057287
+seed 1
+ETH base hourly accuracy=42.484% logloss=1.076335
+ETH base daily accuracy=42.484% logloss=1.058831
+ETH flow hourly accuracy=42.756% logloss=1.074570
+ETH flow daily accuracy=45.752% logloss=1.048438
+seed 2
+ETH base hourly accuracy=42.756% logloss=1.075094
+ETH base daily accuracy=43.137% logloss=1.053634
+ETH flow hourly accuracy=42.538% logloss=1.074893
+ETH flow daily accuracy=45.098% logloss=1.054562
+seed 3
+ETH base hourly accuracy=42.402% logloss=1.075325
+ETH base daily accuracy=42.484% logloss=1.058761
+ETH flow hourly accuracy=43.056% logloss=1.074668
+ETH flow daily accuracy=46.405% logloss=1.053921
+seed 4
+ETH base hourly accuracy=42.402% logloss=1.075985
+ETH base daily accuracy=43.137% logloss=1.058225
+ETH flow hourly accuracy=42.702% logloss=1.076900
+ETH flow daily accuracy=45.098% logloss=1.058944

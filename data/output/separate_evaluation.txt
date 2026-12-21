@@ -1,0 +1,17 @@
+Coin mode      ensemble   accuracy logloss return%   DD% trades
+BTC pooled      equal       49.43% 1.02388   -2.82   -4.66   21
+BTC pooled      calibrated  49.43% 1.02283   -2.82   -4.66   21
+BTC fixed       equal       48.63% 1.02509   -1.74   -2.62   23
+BTC fixed       calibrated  48.73% 1.02520   -2.03   -2.91   21
+BTC tuned       equal       48.71% 1.02558   -2.40   -2.97   23
+BTC tuned       calibrated  48.76% 1.02555   -2.55   -3.42   23
+BTC volatility  equal       47.86% 1.05213   -0.52   -0.67    2
+BTC volatility  calibrated  47.81% 1.05249   -0.52   -0.67    2
+ETH pooled      equal       43.56% 1.06723    0.66   -4.91   35
+ETH pooled      calibrated  43.56% 1.06923   -1.80   -4.91   41
+ETH fixed       equal       42.16% 1.07233    0.99   -4.33   33
+ETH fixed       calibrated  43.01% 1.07308    1.81   -3.87   31
+ETH tuned       equal       42.33% 1.07223    0.99   -4.33   33
+ETH tuned       calibrated  42.93% 1.07300    1.81   -3.87   31
+ETH volatility  equal       51.34% 1.03102   -1.56   -2.28    6
+ETH volatility  calibrated  51.56% 1.03528   -1.56   -2.28    6

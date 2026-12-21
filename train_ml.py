@@ -7,7 +7,7 @@ from sklearn.metrics import accuracy_score, log_loss
 from xgboost import XGBClassifier
 
 from config import ROOT
-from features import CLASSES, FEATURES, dataset
+from trading.ml.features import CLASSES, FEATURES, dataset
 
 MODELS = ROOT / "models"
 JOBS = max(1, (os.cpu_count() or 2) // 2)

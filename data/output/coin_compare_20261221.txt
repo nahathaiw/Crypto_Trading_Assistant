@@ -1,0 +1,15 @@
+Test July 1 to Dec 20 2026 UTC. Training and validation use project split. Seed 0.
+BTC 4139 sideways 0.4791 accuracy balanced logloss
+random_forest 0.48514 0.38288 1.02923
+xgboost 0.49191 0.39222 1.02844
+lstm 0.49336 0.39806 1.02439
+average 0.49432 0.3927 1.02388
+XGB+coin 0.48732 0.38249 1.02862
+separateXGB 0.48466 0.37541 1.02968
+ETH 4139 sideways 0.3979 accuracy balanced logloss
+random_forest 0.42257 0.39296 1.06749
+xgboost 0.43247 0.40332 1.06874
+lstm 0.41266 0.38898 1.07537
+average 0.43561 0.40643 1.06723
+XGB+coin 0.43054 0.4022 1.06967
+separateXGB 0.41822 0.39084 1.07546

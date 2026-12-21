@@ -6,7 +6,7 @@ import numpy as np
 from sklearn.metrics import accuracy_score, balanced_accuracy_score, log_loss
 
 from config import DATA
-from features import CLASSES, HORIZON, ML_COINS, THRESHOLD, build_features, dataset, load_history, make_labels, split_mask
+from trading.ml.features import CLASSES, HORIZON, ML_COINS, THRESHOLD, build_features, dataset, load_history, make_labels, split_mask
 from predict import NAMES, predict_frame
 
 ML_FILE = DATA / "ml_results.json"

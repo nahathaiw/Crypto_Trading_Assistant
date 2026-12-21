@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 from config import DATA
-from market import rsi
+from trading.market import rsi
 
 HORIZON = 24          # hours ahead
 THRESHOLD = 0.01      # +/-1%: first experimental choice

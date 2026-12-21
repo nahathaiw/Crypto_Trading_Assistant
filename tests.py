@@ -11,16 +11,16 @@ import pandas as pd
 
 import backtest
 import cpi
-import journal
-import llm
+from trading import journal
+from trading import llm
 import monitor
 import news
 import outcomes
 import run_cycle
-from features import build_features, hourly, make_labels, split_mask
+from trading.ml.features import build_features, hourly, make_labels, split_mask
 from config import FEE, SLIPPAGE, START_CASH
-from ledger import PaperLedger, locked
-from market import headlines_for, indicators, rsi
+from trading.ledger import PaperLedger, locked
+from trading.market import headlines_for, indicators, rsi
 
 
 def no_llm(*_, **__):
@@ -330,6 +330,144 @@ def test_position_can_be_sent_to_the_llm():
     prices = {c: np.float64(p) for c, p in P.items()}      # the backtest uses NumPy numbers
     led.execute(rec(), prices)
     assert json.loads(json.dumps(led.position("BTC", prices)))["holding"] is True
+
+
+def test_research_scores_and_limits():
+    from trading import research
+    assert research.score("BUY", 0, "", 80)["edge_pct"] < 0
+    assert research.score("SELL", -3, "", 80)["edge_pct"] > 2.8
+    assert research.score("HOLD", 3, "", 80)["edge_pct"] == 0
+    ask = lambda *_: '{"action":"BUY","size_pct":90,"confidence":70}'
+    args = ("SOL", {}, {}, None, {}, {}, ask)
+    assert research.recommend(*args)[0]["size_pct"] == 7
+    assert research.recommend(*args, omit="sizing")[0]["size_pct"] == 10
+
+
+def test_chain_publication_time():
+    from trading import research
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "chain.csv"
+        path.write_text("coin,available_at,total_transactions\nBTC,2026-01-01T00:00Z,1\n"
+                        "ETH,2026-01-01T00:00Z,2\nBTC,2026-01-02T00:00Z,3\nBTC,2026-01-01,4\n")
+        rows = research.chain_at("BTC", pd.Timestamp("2026-01-01T12:00Z"), path)
+        assert [r["total_transactions"] for r in rows] == [1]
+
+
+def test_research_backtest_and_cache():
+    from unittest.mock import patch
+    from trading import research
+    bars = pd.DataFrame({"time": pd.date_range("2026-08-01", periods=219, freq="4h", tz="UTC"),
+                         "close": np.linspace(99, 101, 219), "low": 99., "open": 100., "volume": 42.})
+    reflections = []
+    def answer(system, prompt):
+        data = json.loads(prompt)
+        assert data["coin"] == "SOL"
+        if system == research.REFLECT:
+            reflections.append(data["history"])
+        if system in (research.MARKET, research.REFLECT):
+            return '{"summary":"Mixed."}'
+        return '{"action":"BUY","size_pct":10,"confidence":80,"reasons":["momentum"]}'
+
+    with tempfile.TemporaryDirectory() as d, patch.object(backtest, "CACHE_FILE", Path(d) / "cache"), \
+            patch.object(backtest, "get_candles", return_value=bars), patch.object(backtest, "RANDOM_RUNS", 2), \
+            patch.object(backtest, "ML_COINS", []), patch.object(llm, "reply", answer):
+        cache = {}
+        result = backtest.backtest("SOL", 3, True, cache, None, enhanced=True, ablate=True)
+        assert not result["unfinished"]
+        assert [len(h) for h in reflections[:2]] == [1, 2]
+        assert reflections[0][0]["market_pct"] == round(bars.close.iloc[206] - 100, 3)
+        assert "reflection" not in result["decisions"]["Research"][0]["analysts"]
+        assert "reflection" not in result["decisions"]["Without reflection"][1]["analysts"]
+        assert result["strategies"]["Research"]["regimes"]["sideways"]["days"] == 3
+        with patch.object(llm, "reply", no_llm):
+            replay = backtest.backtest("SOL", 3, True, cache, None, False, True, True)
+            assert replay == result
+
+
+def test_live_reflection_filters():
+    from unittest.mock import patch
+    from trading import research
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "log.csv"
+        path.write_text("time,coin,action,decision,valid_llm_output,risk_check,price,reasons,confidence\n"
+                        "2026-01-01T00:00Z,BTC,BUY,executed,True,ok,100,trend,80\n"
+                        "2026-01-01T01:00Z,BTC,SELL,skipped,True,blocked,100,trend,80\n"
+                        "2026-01-02T00:00Z,BTC,HOLD,skipped,True,hold,100,trend,80\n")
+        bars = pd.DataFrame({"time": [pd.Timestamp("2026-01-01T23:59Z")], "close": [102.]})
+        with patch("trading.market.get_candles", return_value=bars) as get:
+            history = research.live_history("BTC", pd.Timestamp("2026-01-02T02:00Z"), path)
+            assert get.call_count == 1 and history[0]["market_pct"] == 2
+
+
+def test_separate_targets():
+    from experiments.train_separate import labels, threshold
+    bars = pd.DataFrame({"close": np.linspace(100., 105., 300)})
+    assert labels(bars, "fixed").equals(make_labels(bars))
+    assert labels(bars, "tuned").equals(make_labels(bars))
+    band = threshold(bars)
+    assert band.dropna().between(.005, .03).all()
+    assert labels(bars, "volatility").tail(24).isna().all()
+    bars.loc[201:, "close"] *= 2
+    assert threshold(bars).iloc[200] == band.iloc[200]
+    assert labels(bars, "volatility").iloc[200] == 2
+
+
+def test_separate_ensemble():
+    from experiments.evaluate_separate import blend, calibrate
+    p = np.array([np.eye(3) * .7 + .1] * 3)
+    result = blend(p, **calibrate(p, np.arange(3)))
+    assert np.allclose(result.sum(axis=1), 1)
+    assert np.array_equal(result.argmax(axis=1), np.arange(3))
+
+
+def test_separate_replay():
+    from experiments.evaluate_separate import paper
+    from trading.ml.features import VAL_END
+    t = pd.date_range(VAL_END, periods=52, freq="h")
+    bars = pd.DataFrame({"open": 100., "low": 100., "close": 100.}, index=t)
+    signals = pd.DataFrame([[0, 0, 1], [1, 0, 0]], index=t[[3, 27]])
+    result = paper("BTC", bars, signals)
+    assert result["days"] == 2 and result["trades"] == 2
+    assert result["return_pct"] < 0
+
+
+def test_monthly_maturity_and_rolling_limit():
+    from experiments.walk_forward import training_mask
+    at = pd.Timestamp("2025-03-01T00:00Z")
+    times = pd.DatetimeIndex([at - pd.DateOffset(months=4), at - pd.DateOffset(months=3),
+                              at - pd.Timedelta(hours=26), at - pd.Timedelta(hours=25), at])
+    assert training_mask(times, at, 3).tolist() == [False, True, True, False, False]
+    assert training_mask(times, at, 0).tolist() == [True, True, True, False, False]
+
+
+def test_derivative_alignment():
+    from experiments.walk_forward import asof
+    at = pd.Timestamp("2025-01-01T00:00Z")
+    times = pd.date_range(at, periods=6, freq="h")
+    raw = pd.DataFrame({"value": [1, 2]}, index=[at, at + pd.Timedelta(hours=3, minutes=1)])
+    aligned = asof(raw, times, "2h").value
+    assert aligned.iloc[2] == 1 and pd.isna(aligned.iloc[3]) and aligned.iloc[4] == 2
+
+
+def test_monthly_fit_ignores_future():
+    from experiments.walk_forward import fit_month, START, FEATURES
+    index = pd.date_range("2024-12-01 03:00", "2025-01-31 23:00", freq="4h", tz="UTC")
+    x = pd.DataFrame(np.random.default_rng(12).normal(size=(len(index), len(FEATURES))),
+                     index=index, columns=FEATURES)
+    x["label"] = np.arange(len(index)) % 3
+    task = (("shared", "logistic", FEATURES, 0, True), START, {"BTC": x, "ETH": x})
+    before, audit = fit_month(task)
+    x.loc[START:, "label"] = 0
+    x.loc[index > START + pd.Timedelta(hours=3), FEATURES] = 99
+    after, _ = fit_month(task)
+    assert all(a["last_label_available"] < START for a in audit)
+    np.testing.assert_allclose(before[0].iloc[0, :3].astype(float), after[0].iloc[0, :3].astype(float))
+
+
+def test_paired_blocks():
+    from experiments.walk_checks import paired_interval
+    np.testing.assert_allclose(paired_interval(np.zeros(60)), [0, 0])
+    np.testing.assert_allclose(paired_interval(np.ones(60)), [100, 100])
 
 
 if __name__ == "__main__":

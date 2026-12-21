@@ -112,17 +112,18 @@ All limits are in `config.py`.
 
 ```
 config.py             settings and risk limits, used by every file
-market.py             prices, headlines, indicators            (steps 2, 3)
-llm.py                the prompts, and answer validation       (steps 4, 6, 7)
-ledger.py             balance, risk rules, trades, file lock   (steps 1, 5, 8, 10)
-journal.py            decision log and the stop-loss check     (steps 1, 11)
+trading/market.py         prices, headlines, indicators            (steps 2, 3)
+trading/research.py       optional analyst reports and sizing
+trading/llm.py            the prompts, and answer validation       (steps 4, 6, 7)
+trading/ledger.py         balance, risk rules, trades, file lock   (steps 1, 5, 8, 10)
+trading/journal.py        decision log and the stop-loss check     (steps 1, 11)
 run_cycle.py          runs the whole flow                      (all steps)
 monitor.py            repeats step 1 every 5 minutes
 news.py               saves headlines for future tests         (step 2)
 
-features.py           ML inputs (15 ratios and % changes) and labels
+trading/ml/features.py    ML inputs (15 ratios and % changes) and labels
 train_ml.py           trains Random Forest and XGBoost
-train_lstm.py         trains the LSTM (lstm_model.py holds the network)
+train_lstm.py         trains the LSTM (trading/ml/lstm_model.py holds the network)
 predict.py            loads the models and predicts, live or for the backtest
 evaluate_ml.py        scores the models on the test period
 
@@ -144,7 +145,7 @@ docs/                 the website that GitHub Pages shows
 
 ```
 download_history.py -> hourly BTC and ETH candles since 2017
-        -> features.py -> train_ml.py and train_lstm.py -> models/
+        -> trading/ml/features.py -> train_ml.py and train_lstm.py -> models/
                                                              |
               evaluate_ml.py (test score) <------------------+-----> predict.py -> LLM prompt
 ```

@@ -1,0 +1,23 @@
+Test July 1 to Dec 20 2026 UTC. Training and validation use project split. Seed 0.
+BTC 4139 sideways 0.4791 accuracy balanced logloss
+month shared separate accuracy/logloss
+7 0.4664 1.06037 0.4664 1.06101
+8 0.6196 0.92206 0.5847 0.9291
+9 0.5347 1.00627 0.5347 1.00638
+10 0.5699 1.00142 0.5712 0.9982
+11 0.3528 1.11401 0.3486 1.10719
+12 0.3533 1.09239 0.349 1.10657
+ETH 4139 sideways 0.3979 accuracy balanced logloss
+month shared separate accuracy/logloss
+7 0.3777 1.10972 0.3629 1.11629
+8 0.6089 0.97529 0.6129 0.98361
+9 0.4292 1.06436 0.4236 1.0729
+10 0.4126 1.09371 0.371 1.09822
+11 0.3569 1.09573 0.3583 1.10357
+12 0.3919 1.07768 0.3555 1.08109
+4139          BTC      ETH
+BTC  1.00000  0.88675
+ETH  0.88675  1.00000 BTC    2.675446
+ETH    3.115430
+dtype: float64
+different class 0.23508093742449868 opposite signs 0.12974148345010872

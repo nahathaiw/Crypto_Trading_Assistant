@@ -1,0 +1,9 @@
+Returns use fee/slippage bps per fill: 0/0, 10/5, 20/10
+BTC 173 decisions, always sideways 51.45%
+pooled accuracy 51.45% non-sideways 37 returns % [-2.55, -2.82, -3.08]
+fixed accuracy 52.02% non-sideways 29 returns % [-1.44, -1.74, -2.05]
+tuned accuracy 52.02% non-sideways 28 returns % [-2.1, -2.4, -2.7]
+ETH 173 decisions, always sideways 41.04%
+pooled accuracy 43.93% non-sideways 65 returns % [1.15, 0.66, 0.17]
+fixed accuracy 42.20% non-sideways 67 returns % [1.46, 0.99, 0.53]
+tuned accuracy 42.20% non-sideways 67 returns % [1.46, 0.99, 0.53]

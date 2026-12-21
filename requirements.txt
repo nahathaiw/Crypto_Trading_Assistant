@@ -7,4 +7,5 @@ pandas==3.1.2
 torch==2.16.0+cpu
 scikit-learn==1.10.0
 xgboost-cpu==3.4.1
+lightgbm==4.7.0
 openai==3.74.1

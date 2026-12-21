@@ -11,9 +11,9 @@ import time
 from datetime import datetime
 
 from config import LEDGER_FILE
-from journal import check_stops
-from ledger import PaperLedger
-from market import get_news
+from trading.journal import check_stops
+from trading.ledger import PaperLedger
+from trading.market import get_news
 from news import save_headlines
 
 EVERY, NEWS_EVERY = 300, 3600      # seconds

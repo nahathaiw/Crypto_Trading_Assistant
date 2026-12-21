@@ -1,12 +1,13 @@
 """The decision log, and the stop-loss check shared by run_cycle.py and monitor.py. No LLM or ML here,
 so a problem with those cannot stop the stop-loss."""
+import json
 from datetime import datetime, timezone
 
 import pandas as pd
 
 from config import COINS, DATA, LEDGER_FILE, LOG_FILE, STOP_LOSS_PCT
-from ledger import PaperLedger, locked
-from market import get_price
+from trading.ledger import PaperLedger, locked
+from trading.market import get_price
 
 
 def live_prices():
@@ -34,6 +35,7 @@ def make_row(mode, coin, price, rec, why, decision, ind=None, sent=None, n_heads
             "action": rec["action"], "size_pct": rec["size_pct"], "confidence": rec["confidence"],
             "stop_loss_pct": rec["stop_loss_pct"], "valid_llm_output": rec["valid"],
             "reasons": " | ".join(rec["reasons"]), "risk_check": why, "decision": decision,
+            **({"analysts": json.dumps(rec["analysts"])} if "analysts" in rec else {}),
             **{f"ml_{c}": round(p, 2) for c, p in (ml or {}).items()},
             **{f"account_{k}": v for k, v in (position or {}).items()}}
 

@@ -1,0 +1,25 @@
+Longer MA control, Jan 2025 through Nov 2026, return% and drawdown%
+BTC 0.292 -3.23
+ETH -1.446 -6.632
+2026-07-01 03:00:00+00:00 2026-11-30 03:00:00+00:00 153 daily decisions at hourly close
+coin strategy return% drawdown% trades exposure% up_calls mean_net_24h_after_up%
+BTC cash 0.0 0.0 0 0 - -
+BTC passive 0.216 -4.831 1 11.97 - -
+BTC MA20/50 1.561 -1.368 16 4.39 - -
+BTC original -1.657 -3.224 10 6.21 13 -0.568
+BTC separate -1.791 -2.065 10 0.95 10 -1.173
+BTC monthly_shared -0.393 -1.106 5 0.97 7 -1.697
+BTC monthly_separate -0.859 -1.304 5 0.77 8 -1.506
+BTC monthly_rolling_3 -0.275 -1.173 8 3.33 9 -0.405
+BTC monthly_rolling_12 -1.439 -1.693 14 1.07 9 -0.787
+BTC monthly_all 0.131 -0.835 3 0.77 6 -0.185
+ETH cash 0.0 0.0 0 0 - -
+ETH passive 0.682 -7.019 1 13.12 - -
+ETH MA20/50 1.413 -2.463 24 4.82 - -
+ETH original 0.139 -4.213 28 4.36 31 0.062
+ETH separate 0.474 -3.636 26 4.54 27 -0.333
+ETH monthly_shared -3.102 -4.853 12 5.38 16 -0.681
+ETH monthly_separate -0.317 -2.188 18 2.35 20 -0.621
+ETH monthly_rolling_3 -1.807 -3.427 27 4.98 43 -0.242
+ETH monthly_rolling_12 1.267 -2.289 21 3.01 18 -0.051
+ETH monthly_all -2.972 -3.93 16 2.57 15 -1.804

@@ -23,12 +23,13 @@ from datetime import datetime, timezone
 import pandas as pd
 
 import cpi
-import llm
+from trading import llm
 import predict
+from trading import research
 from config import CACHE_FILE, BACKTEST_FILE, COINS, DATA, EVENTS, FEE, INTERVAL, LONG_BACKTEST_FILE, MAX_PCT_PER_TRADE, MODEL, SLIPPAGE, START_CASH
-from features import ML_COINS, VAL_END, load_history
-from ledger import PaperLedger
-from market import get_candles, indicators
+from trading.ml.features import ML_COINS, VAL_END, load_history
+from trading.ledger import PaperLedger
+from trading.market import get_candles, indicators
 
 STEP = 6          # 6 x 4h candles = 1 day
 WINDOW = 200      # same history length as the live run
@@ -103,27 +104,48 @@ def next_24h(df, i):
     return round(float(df["close"].iloc[i + STEP] / df["open"].iloc[i + 1] - 1) * 100, 2)
 
 
-def ai_decider(coin, df, cache, decisions, ml=None, new_calls=True):
+def ai_decider(coin, df, cache, decisions, ml=None, new_calls=True, variant=None):
     """Every answer is added to decisions, with what the price did next (the LLM never sees that)."""
     system = llm.TRADER_SYSTEM if ml is None else llm.TRADER_SYSTEM_ML
     cpi_table = cpi.load()
 
-    def decide(i, led):
-        extra = () if ml is None else (ml[df["time"].iloc[i]], led.position(coin, {coin: df["close"].iloc[i]}))
-        closed = df["time"].iloc[i] + pd.Timedelta(hours=4)      # the decision moment: only CPI reports already public
-        event = cpi.latest(closed, cpi_table) if EVENTS == "cpi" else NO_NEWS
-        prompt = llm.trader_prompt(coin, indicators(df.iloc[i - WINDOW + 1:i + 1]), event, *extra)
+    history = []
+    previous = None
+
+    def ask(system, prompt):
         key = hashlib.sha256((MODEL + system + prompt).encode()).hexdigest()
         if key not in cache:
             if not new_calls:
                 raise llm.LLMError("no saved answer, and --cached allows no new calls")
             cache[key] = llm.reply(system, prompt)
             CACHE_FILE.write_text(json.dumps(cache))
-        rec = llm.validate(coin, cache[key])
+        return cache[key]
+
+    def decide(i, led):
+        nonlocal previous
+        closed = df["time"].iloc[i] + pd.Timedelta(hours=4)
+        event = cpi.latest(closed, cpi_table) if EVENTS == "cpi" else NO_NEWS
+        bars = df.iloc[i - WINDOW + 1:i + 1]
+        ind = indicators(bars)
+        position = led.position(coin, {coin: df["close"].iloc[i]})
+        prediction = ml[df["time"].iloc[i]] if ml else None
+        if variant:
+            if previous:
+                j, old, trade_count = previous
+                filled = any(t["why"] == "signal" for t in led.trades[trade_count:])
+                if old["valid"] and (filled or old["action"] == "HOLD") and i == j + STEP:
+                    move = 100 * (float(df.close.iloc[i] / df.open.iloc[j + 1]) - 1)
+                    history.append(research.score(old["action"], move, old["reasons"], old["confidence"]))
+            reports = research.reports(coin, bars, ind, history, ask, variant)
+            rec, _ = research.recommend(coin, ind, event, prediction, position, reports, ask, variant)
+            previous = i, rec, len(led.trades)
+        else:
+            extra = () if ml is None else (prediction, position)
+            rec = llm.validate(coin, ask(system, llm.trader_prompt(coin, ind, event, *extra)))
         label = rec["action"] if rec["valid"] else "INVALID"
         ok, why = led.risk_check(rec, {coin: df["close"].iloc[i]}, df["time"].iloc[i + 1].to_pydatetime())
         decisions.append({"time": df["time"].iloc[i].isoformat(), "action": label, "confidence": rec["confidence"],
-                          "size_pct": rec["size_pct"], "risk_check": why, "next_24h_pct": next_24h(df, i)})
+                          "size_pct": rec["size_pct"], "risk_check": why, "analysts": rec.get("analysts"), "reasons": rec["reasons"], "next_24h_pct": next_24h(df, i)})
         print(f"  {df['time'].iloc[i]:%m-%d %H:%M}  {label:7} {rec['size_pct']:>4g}%  conf {rec['confidence']:>3g}  {why}")
         return rec
     return decide
@@ -158,7 +180,17 @@ def count_actions(decisions):
     return dict(Counter(d["action"] for d in decisions))
 
 
-def backtest(coin, days, use_ai, cache, end, new_calls=True):
+def regime_stats(curve, benchmark, regimes):
+    groups = {}
+    for day, regime in enumerate(regimes):
+        i = day * STEP
+        excess = 100 * (curve[i + STEP] / curve[i] - benchmark[i + STEP] / benchmark[i])
+        groups.setdefault(regime, []).append(excess)
+    return {k: {"days": len(v), "mean_daily_excess_pp": round(sum(v) / len(v), 5)}
+            for k, v in groups.items()}
+
+
+def backtest(coin, days, use_ai, cache, end, new_calls=True, enhanced=False, ablate=False):
     test = days * STEP
     df = get_candles(COINS[coin], limit=test + WINDOW + 1, end=end)
     start = len(df) - test - 1
@@ -173,13 +205,18 @@ def backtest(coin, days, use_ai, cache, end, new_calls=True):
     if ml:
         print(f"{coin}: ML predictions for {sum(b is not None for b in ml.values())} of {len(ml)} days")
     print(f"\n=== {coin}: {df['time'].iloc[start]:%Y-%m-%d} to {df['time'].iloc[-1]:%Y-%m-%d}")
-    for name, m in [("AI trader", None), ("AI + ML", ml)] if use_ai else []:
+    strategies = [("AI trader", None, None), ("AI + ML", ml, None)]
+    if enhanced:
+        strategies.append(("Research", ml, "full"))
+        if ablate:
+            strategies.extend((f"Without {part}", ml, part) for part in ("market", "chain", "reflection", "sizing"))
+    for name, m, variant in strategies if use_ai else []:
         if name == "AI + ML" and not ml:
             continue
         print(f"  --- {name}")
         answers = []
         try:
-            out[name] = stats(*simulate(coin, df, start, ai_decider(coin, df, cache, answers, m, new_calls)))
+            out[name] = stats(*simulate(coin, df, start, ai_decider(coin, df, cache, answers, m, new_calls, variant)))
             decisions[name] = answers
         except llm.LLMError as e:
             print(f"  {name} left out, LLM stopped answering after {len(answers)} days: {e}")
@@ -190,9 +227,25 @@ def backtest(coin, days, use_ai, cache, end, new_calls=True):
     out["MA crossover"] = stats(*simulate(coin, df, start, ma_decider(coin, df)))
     out["Random (average)"] = random_result(coin, df, start)
     out["Buy and hold 100%"] = stats(buy_and_hold(df, start, 100), 1, 100)
+    if enhanced:
+        benchmark = out[f"Buy and hold {MAX_PCT_PER_TRADE}%"]
+        regimes = []
+        for i in range(start, len(df) - 1, STEP):
+            trend = df.close.iloc[i] / df.close.iloc[i - 42] - 1
+            regimes.append("bull" if trend > .05 else "bear" if trend < -.05 else "sideways")
+        for result in out.values():
+            result["excess_pp"] = round(result["return_pct"] - benchmark["return_pct"], 2)
+            result["regimes"] = regime_stats(result["curve"], benchmark["curve"], regimes)
     print(f"\n{'Strategy':20}{'Return %':>10}{'Max DD %':>10}{'Trades':>8}{'Win %':>8}{'Invested %':>12}")
     for name, s in out.items():
         print(f"{name:20}{s['return_pct']:>10}{s['max_drawdown_pct']:>10}{s['trades']:>8}{'-' if s['win_rate_pct'] is None else s['win_rate_pct']:>8}{s['avg_invested_pct']:>12}")
+    if enhanced:
+        print(f"Excess vs {MAX_PCT_PER_TRADE}% buy and hold (percentage points)")
+        for name in decisions:
+            result = out[name]
+            print(f"{name:20} {result['excess_pp']:+.2f}  {result['regimes']}")
+        if not any(d["analysts"].get("chain_samples") for d in decisions.get("Research", [])):
+            print("No on-chain samples used. Omitting chain data cannot measure its effect here.")
     print("Random 5%-95% range:", out["Random (average)"]["range_5_95"])
     if use_ai:
         print("Answers:", {n: count_actions(d) for n, d in decisions.items()})
@@ -208,7 +261,12 @@ def main():
     p.add_argument("--no-ai", action="store_true")
     p.add_argument("--cached", action="store_true", help="use saved LLM answers only")
     p.add_argument("--end", type=lambda s: pd.Timestamp(s, tz="UTC"), help="open time of the last 4h candle to use (UTC)")
+    p.add_argument("--research", action="store_true", help="compare analyst strategy with existing baselines")
+    p.add_argument("--ablate", action="store_true", help="also run research without each component")
     a = p.parse_args()
+    a.research = a.research or a.ablate
+    if a.research and a.no_ai:
+        p.error("research requires AI or cached answers")
     coins = [c.upper() for c in a.coins]
     if any(c not in COINS for c in coins):
         p.error(f"coins must be from {list(COINS)}")
@@ -216,10 +274,12 @@ def main():
         llm.require_key()
     DATA.mkdir(exist_ok=True)
     cache = json.loads(CACHE_FILE.read_text()) if CACHE_FILE.exists() else {}
-    results = {c: backtest(c, a.days, not a.no_ai, cache, a.end, not a.cached) for c in coins}
+    results = {c: backtest(c, a.days, not a.no_ai, cache, a.end, not a.cached, a.research, a.ablate) for c in coins}
     if any(r["unfinished"] for r in results.values()):
         print("\nSome strategies are unfinished. LLM answers are saved: run again with the same --end to continue.")
     out = LONG_BACKTEST_FILE if a.no_ai else BACKTEST_FILE      # a run without the LLM never replaces the LLM results
+    if a.research:
+        out = out.with_stem(out.stem + ("_ablation" if a.ablate else "_research"))
     out.write_text(json.dumps({"time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                                "model": None if a.no_ai else MODEL, "days": a.days,
                                "interval": INTERVAL, "coins": results}))

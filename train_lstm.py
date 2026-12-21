@@ -8,8 +8,8 @@ import torch
 from sklearn.metrics import accuracy_score, log_loss
 from torch import nn
 
-from features import FEATURES, ML_COINS, build_features, load_history, make_labels, split_mask
-from lstm_model import PriceLSTM, softmax_predict, windows
+from trading.ml.features import FEATURES, ML_COINS, build_features, load_history, make_labels, split_mask
+from trading.ml.lstm_model import PriceLSTM, softmax_predict, windows
 from train_ml import MODELS
 
 STRIDE = 3            # neighbouring hours are almost the same, so train on every 3rd

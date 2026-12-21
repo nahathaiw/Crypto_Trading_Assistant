@@ -1,0 +1,1 @@
+"""Shared paper trading components."""
