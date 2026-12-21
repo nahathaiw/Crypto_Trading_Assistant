@@ -5,3 +5,5 @@ __pycache__/
 .groq_env
 data/backup/
 data/history/
+data/headlines.csv
+*.lock

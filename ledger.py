@@ -1,9 +1,21 @@
 """Paper ledger (fake balance, real prices) and the hard-coded risk rules."""
+import contextlib
+import fcntl
 import json
-from datetime import datetime, timezone
+import os
+from datetime import datetime, timedelta, timezone
 
-from config import (COINS, FEE, MAX_PCT_PER_TRADE, MAX_TRADES_PER_DAY, MIN_CONFIDENCE, SLIPPAGE, START_CASH,
-                    STOP_LOSS_PCT)
+from config import (COINS, COOLDOWN_HOURS, FEE, MAX_COIN_PCT, MAX_PCT_PER_TRADE, MAX_TRADES_PER_DAY, MIN_CONFIDENCE,
+                    SLIPPAGE, START_CASH, STOP_LOSS_PCT)
+
+
+@contextlib.contextmanager
+def locked(path):
+    """Only one program at a time may change the ledger and the log. Keep it short: never wait for a person inside."""
+    path.parent.mkdir(exist_ok=True)
+    with open(path.with_suffix(".lock"), "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
 
 
 class PaperLedger:
@@ -17,29 +29,44 @@ class PaperLedger:
         return self.cash + sum(q * prices[c] for c, q in self.qty.items())
 
     def position(self, coin, prices):
-        pct = 100 * self.qty[coin] * prices[coin] / self.equity(prices)
-        return {"holding": self.qty[coin] > 0, "exposure_pct": round(pct, 1)}
+        """What the LLM is told about the account."""
+        equity, held = self.equity(prices), self.qty[coin] > 0
+        profit = 100 * (self.qty[coin] * prices[coin] / self.cost[coin] - 1) if held else 0.0
+        return {"holding": held, "exposure_pct": round(self.exposure(coin, prices), 1),
+                "profit_pct": round(profit, 1), "cash_pct": round(100 * self.cash / equity, 1)}
 
-    def trades_on(self, day):
-        return sum(1 for t in self.trades if t["why"] != "stop-loss" and datetime.fromisoformat(t["time"]).date() == day)
+    def exposure(self, coin, prices):
+        """% of the total equity in this coin."""
+        return 100 * self.qty[coin] * prices[coin] / self.equity(prices)
 
-    def risk_check(self, rec, now=None):
+    def buys_on(self, day):
+        return sum(1 for t in self.trades if t["action"] == "BUY" and datetime.fromisoformat(t["time"]).date() == day)
+
+    def cooling_down(self, coin, now):
+        return any(t["coin"] == coin and t["why"] == "stop-loss"
+                   and timedelta(0) <= now - datetime.fromisoformat(t["time"]) < timedelta(hours=COOLDOWN_HOURS) for t in self.trades)
+
+    def risk_check(self, rec, prices, now=None):
         now = now or datetime.now(timezone.utc)
         if rec["action"] == "HOLD":
             return False, "HOLD: nothing to do"
         if rec["confidence"] < MIN_CONFIDENCE:
             return False, f"confidence {rec['confidence']:g} < {MIN_CONFIDENCE}"
-        if self.trades_on(now.date()) >= MAX_TRADES_PER_DAY:
-            return False, "max trades per day reached"
         if rec["action"] == "SELL" and self.qty[rec["coin"]] <= 0:
             return False, "nothing to sell"
         if rec["action"] == "BUY":
+            if self.buys_on(now.date()) >= MAX_TRADES_PER_DAY:
+                return False, "max buys per day reached"
+            if self.cooling_down(rec["coin"], now):
+                return False, f"stop-loss less than {COOLDOWN_HOURS}h ago"
             if rec["size_pct"] <= 0:
                 return False, "size is 0"
             if rec["size_pct"] > MAX_PCT_PER_TRADE:
                 return False, f"size {rec['size_pct']:g}% > {MAX_PCT_PER_TRADE}%"
             if self.cash <= 0:
                 return False, "no cash left"
+            if self.exposure(rec["coin"], prices) > MAX_COIN_PCT - 1:      # less than 1% of room is not worth a trade
+                return False, f"already at the {MAX_COIN_PCT}% limit for this coin"
         return True, "ok"
 
     def stop_price(self, coin):
@@ -66,7 +93,8 @@ class PaperLedger:
         coin, pnl = rec["coin"], None
         price = prices[coin] * (1 + SLIPPAGE if rec["action"] == "BUY" else 1 - SLIPPAGE)
         if rec["action"] == "BUY":
-            usdt = min(self.equity(prices) * rec["size_pct"] / 100, self.cash)
+            room = max(0.0, MAX_COIN_PCT - self.exposure(coin, prices))      # a buy is cut to fit the limit per coin
+            usdt = min(self.equity(prices) * min(rec["size_pct"], room) / 100, self.cash)
             qty = usdt * (1 - FEE) / price
             self.cash -= usdt
             self.qty[coin] += qty
@@ -82,8 +110,10 @@ class PaperLedger:
 
     def save(self, path, prices):
         path.parent.mkdir(exist_ok=True)
-        path.write_text(json.dumps({"cash": self.cash, "qty": self.qty, "cost": self.cost, "trades": self.trades,
-                                    "last_prices": prices, "last_equity": self.equity(prices)}, indent=2))
+        tmp = path.with_suffix(".tmp")      # write, then swap: a crash cannot leave half a ledger
+        tmp.write_text(json.dumps({"cash": self.cash, "qty": self.qty, "cost": self.cost, "trades": self.trades,
+                                   "last_prices": prices, "last_equity": self.equity(prices)}, indent=2))
+        os.replace(tmp, path)
 
     @classmethod
     def load(cls, path):

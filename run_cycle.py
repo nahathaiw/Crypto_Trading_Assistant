@@ -1,64 +1,39 @@
-"""One full cycle: prices -> indicators -> news -> LLM -> risk check -> approval -> paper trade -> log.
+"""One full cycle: stop-loss -> prices -> indicators -> news -> LLM -> risk check -> approval -> paper trade -> log.
 
 python run_cycle.py            approval mode (asks y/n before each trade)
 python run_cycle.py --auto     auto mode (paper trades by itself)
 python run_cycle.py --reset    start again with a fresh ledger and log (old files go to data/backup)
 """
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime
 
-import pandas as pd
+import requests
 
 import llm
-import predict
-from config import COINS, DATA, LEDGER_FILE, LOG_FILE, START_CASH, STOP_LOSS_PCT
-from ledger import PaperLedger
-from market import get_all_headlines, get_candles, get_price, headlines_for, indicators
+from config import COINS, DATA, LEDGER_FILE, LOG_FILE, START_CASH
+from journal import append_csv, check_stops, live_prices, make_row
+from ledger import PaperLedger, locked
+from market import get_candles, get_news, headlines_for, indicators
+from news import save_headlines
 
 
 def reset():
     backup = DATA / "backup" / datetime.now().strftime("%Y%m%d-%H%M%S")
-    for f in (LEDGER_FILE, LOG_FILE):
-        if f.exists():
-            backup.mkdir(parents=True, exist_ok=True)
-            f.rename(backup / f.name)
+    with locked(LEDGER_FILE):
+        for f in (LEDGER_FILE, LOG_FILE):
+            if f.exists():
+                backup.mkdir(parents=True, exist_ok=True)
+                f.rename(backup / f.name)
 
 
-def live_prices():
-    return {c: get_price(s) for c, s in COINS.items()}
-
-
-def log(row):
-    DATA.mkdir(exist_ok=True)
-    new = pd.DataFrame([row])
-    if LOG_FILE.exists():      # rewrite, so rows from before a new column keep their values and get a blank
-        new = pd.concat([pd.read_csv(LOG_FILE, dtype=str, keep_default_na=False), new])
-    new.to_csv(LOG_FILE, index=False)
-
-
-def make_row(mode, coin, price, rec, why, decision, ind=None, sent=None, n_heads=0, ml=None):
-    ind, sent = ind or {}, sent or {}
-    return {"time": datetime.now(timezone.utc).isoformat(timespec="seconds"), "mode": mode, "coin": coin, "price": price,
-            "rsi14": ind.get("rsi14_4h_candles"), "sma20": ind.get("sma20_4h_candles"), "sma50": ind.get("sma50_4h_candles"),
-            "change_24h_pct": ind.get("change_24h_pct"), "change_7d_pct": ind.get("change_7d_pct"), "headlines": n_heads,
-            "sentiment": sent.get("sentiment", ""), "news_summary": sent.get("summary", ""),
-            "action": rec["action"], "size_pct": rec["size_pct"], "confidence": rec["confidence"],
-            "stop_loss_pct": rec["stop_loss_pct"], "valid_llm_output": rec["valid"],
-            "reasons": " | ".join(rec["reasons"]), "risk_check": why, "decision": decision,
-            **{f"ml_{c}": round(p, 2) for c, p in (predict.average(ml) if ml else {}).items()}}
-
-
-def check_stops(ledger, prices, mode):
-    """The stop-loss is a fixed rule: it sells in both modes, without asking."""
-    sold = []
-    for coin in COINS:
-        if ledger.stop_loss(coin, prices):
-            ledger.save(LEDGER_FILE, prices)
-            rec = {"action": "SELL", "size_pct": 0, "confidence": 0, "stop_loss_pct": STOP_LOSS_PCT, "valid": True,
-                   "reasons": [f"price fell {STOP_LOSS_PCT}% below the average buy price"]}
-            log(make_row(mode, coin, prices[coin], rec, "stop-loss", "executed"))
-            sold.append(coin)
-    return sold
+def ml_predictions():
+    """The ML predictions are extra input, so any problem with them only means the cycle runs without them."""
+    try:
+        import predict
+        return predict.predict_live()
+    except Exception as e:
+        print(f"WARNING: no ML predictions ({type(e).__name__}: {e})")
+        return {}
 
 
 def analyse(coin, news, ml, position):
@@ -75,16 +50,22 @@ def analyse(coin, news, ml, position):
     return ind, sent, rec, len(heads), ml
 
 
-def settle(ledger, mode, coin, analysis, prices, approved):
-    """Risk check, then trade if approved, then log. Returns (risk result, decision)."""
+def settle(mode, coin, analysis, approved, position=None):
+    """Fresh prices, risk check, then trade if approved, then log. Returns (risk result, decision, price)."""
     ind, sent, rec, n, ml = analysis
-    ok, why = ledger.risk_check(rec)
-    decision = "skipped" if not ok else "executed" if approved else "rejected by me"
-    if decision == "executed":
-        ledger.execute(rec, prices)
-    ledger.save(LEDGER_FILE, prices)
-    log(make_row(mode, coin, prices[coin], rec, why, decision, ind, sent, n, ml))
-    return why, decision
+    prices = live_prices()      # the LLM or the approval may have taken minutes
+    with locked(LEDGER_FILE):   # load again: monitor.py may have sold something in the meantime
+        ledger = PaperLedger.load(LEDGER_FILE)
+        ok, why = ledger.risk_check(rec, prices)
+        decision = "skipped" if not ok else "executed" if approved else "rejected by me"
+        if decision == "executed":
+            ledger.execute(rec, prices)
+        ledger.save(LEDGER_FILE, prices)
+        if ml:
+            import predict
+            ml = predict.average(ml)
+        append_csv(LOG_FILE, [make_row(mode, coin, prices[coin], rec, why, decision, ind, sent, n, ml, position)])
+    return why, decision, prices[coin]
 
 
 def ask():
@@ -94,28 +75,42 @@ def ask():
         return False
 
 
-def run_cycle(ledger, mode):
-    news, prices, ml_all = get_all_headlines(), live_prices(), predict.predict_live()
-    print(f"Mode: {mode} | {len(news)} headlines | equity {ledger.equity(prices):.2f} USDT")
-    for coin in check_stops(ledger, prices, mode):
-        print(f"STOP-LOSS: sold {coin} at {prices[coin]}")
+def run_coin(coin, mode, news, ml):
+    prices, ledger = live_prices(), PaperLedger.load(LEDGER_FILE)
+    position = ledger.position(coin, prices)
+    analysis = ind, sent, rec, n, ml = analyse(coin, news, ml, position)
+    ok, why = ledger.risk_check(rec, prices)
+    print(f"\n=== {coin} @ {prices[coin]} (last closed candle {ind['price']}) | RSI {ind['rsi14_4h_candles']} | SMA20 {ind['sma20_4h_candles']}"
+          f" | SMA50 {ind['sma50_4h_candles']} | 24h {ind['change_24h_pct']}% | 7d {ind['change_7d_pct']}%")
+    print(f"Account: {position}")
+    print(f"News ({n} headlines): {sent['sentiment']} - {sent['summary']}")
+    if ml:
+        print("ML next 24h: " + " | ".join(f"{m} up {p['up']:.0%} side {p['sideways']:.0%} down {p['down']:.0%}"
+                                          for m, p in ml.items() if m != "horizon"))
+    else:
+        print("ML next 24h: no prediction for this coin")
+    print(f"LLM: {rec['action']} {rec['size_pct']:g}%  confidence {rec['confidence']:g}")
+    for r in rec["reasons"]:
+        print("  -", r)
+    print("Risk check:", why)
+    approved = ok and (mode == "auto" or ask())
+    why, decision, price = settle(mode, coin, analysis, approved, position)
+    print(f"Decision: {decision} at {price} ({why})")
+
+
+def run_cycle(mode):
+    for coin, price in check_stops(mode):      # first, before anything that can fail
+        print(f"STOP-LOSS: sold {coin} at {price}")
+    news = get_news()
+    save_headlines(news)
+    ml_all = ml_predictions()
+    print(f"Mode: {mode} | {len(news)} headlines")
     for coin in COINS:
-        analysis = ind, sent, rec, n, ml = analyse(coin, news, ml_all.get(coin), ledger.position(coin, prices))
-        ok, why = ledger.risk_check(rec)
-        print(f"\n=== {coin} @ {prices[coin]} (last closed candle {ind['price']}) | RSI {ind['rsi14_4h_candles']} | SMA20 {ind['sma20_4h_candles']}"
-              f" | SMA50 {ind['sma50_4h_candles']} | 24h {ind['change_24h_pct']}% | 7d {ind['change_7d_pct']}%")
-        print(f"News ({n} headlines): {sent['sentiment']} - {sent['summary']}")
-        if ml:
-            print("ML next 24h: " + " | ".join(f"{m} up {ml[m]['up']:.0%} side {ml[m]['sideways']:.0%} down {ml[m]['down']:.0%}"
-                                              for m in predict.NAMES))
-        else:
-            print("ML next 24h: no prediction for this coin")
-        print(f"LLM: {rec['action']} {rec['size_pct']:g}%  confidence {rec['confidence']:g}")
-        for r in rec["reasons"]:
-            print("  -", r)
-        print("Risk check:", why)
-        approved = ok and (mode == "auto" or ask())
-        print("Decision:", settle(ledger, mode, coin, analysis, prices, approved)[1])
+        try:
+            run_coin(coin, mode, [x["title"] for x in news], ml_all.get(coin))
+        except requests.RequestException as e:
+            print(f"\nWARNING: skipped {coin}, no market data ({type(e).__name__})")
+    prices, ledger = live_prices(), PaperLedger.load(LEDGER_FILE)
     print(f"\nEquity now: {ledger.equity(prices):.2f} USDT | cash {ledger.cash:.2f} | log: {LOG_FILE.name}")
 
 
@@ -128,4 +123,4 @@ if __name__ == "__main__":
     if a.reset:
         reset()
         print(f"Ledger reset to {START_CASH} USDT (paper money)")
-    run_cycle(PaperLedger.load(LEDGER_FILE), "auto" if a.auto else "approval")
+    run_cycle("auto" if a.auto else "approval")

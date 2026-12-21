@@ -1,5 +1,6 @@
 """Binance candles, news headlines and indicators. No LLM here."""
 import re
+import time
 
 import feedparser
 import pandas as pd
@@ -8,15 +9,30 @@ import requests
 from config import COINS, DATA_API, FEEDS, INTERVAL, KEYWORDS
 
 
+def fetch(path, tries=3, **params):
+    """Binance request. A short network problem should not stop the stop-loss."""
+    for attempt in range(tries):
+        try:
+            r = requests.get(f"{DATA_API}/{path}", params=params, timeout=15)
+            r.raise_for_status()
+            return r.json()
+        except requests.RequestException:
+            if attempt == tries - 1:
+                raise
+            time.sleep(1 + attempt)
+
+
 def get_candles(symbol, interval=INTERVAL, limit=200, end=None):
     """Return only CLOSED candles: Binance also sends the one still in progress.
     With end, return the candles that opened at or before that time."""
-    r = requests.get(f"{DATA_API}/klines", timeout=15,
-                     params={"symbol": symbol, "interval": interval, "limit": min(limit + 1, 1000),
-                             **({"endTime": int(end.timestamp() * 1000)} if end is not None else {})})
-    r.raise_for_status()
+    rows, stop = [], {} if end is None else {"endTime": int(end.timestamp() * 1000)}
+    while len(rows) <= limit:                    # Binance sends at most 1000 at a time, so go back page by page
+        page = fetch("klines", symbol=symbol, interval=interval, limit=min(limit + 1 - len(rows), 1000), **stop)
+        if not page:
+            break
+        rows, stop = page + rows, {"endTime": page[0][0] - 1}
     cols = ["open_time", "open", "high", "low", "close", "volume", "close_time", "qv", "n", "tb", "tq", "ig"]
-    df = pd.DataFrame(r.json(), columns=cols)
+    df = pd.DataFrame(rows, columns=cols)
     df = df[df["close_time"] < pd.Timestamp.now(tz="UTC").timestamp() * 1000].tail(limit)
     df["time"] = pd.to_datetime(df["open_time"], unit="ms", utc=True)
     for c in ["open", "high", "low", "close", "volume"]:
@@ -25,9 +41,7 @@ def get_candles(symbol, interval=INTERVAL, limit=200, end=None):
 
 
 def get_price(symbol):
-    r = requests.get(f"{DATA_API}/ticker/price", params={"symbol": symbol}, timeout=15)
-    r.raise_for_status()
-    return float(r.json()["price"])
+    return float(fetch("ticker/price", symbol=symbol)["price"])
 
 
 def rsi(close, n=14):
@@ -50,13 +64,15 @@ def indicators(df):
     }
 
 
-def get_all_headlines():
+def get_news():
+    """[{source, title, published, link}] from every feed that answers."""
     items = []
     for url in FEEDS:
         try:
             r = requests.get(url, timeout=15, headers={"User-Agent": "Mozilla/5.0 (RSS reader)"})
             r.raise_for_status()
-            items += [e.get("title", "") for e in feedparser.parse(r.content).entries]
+            items += [{"source": url.split("/")[2].removeprefix("www."), "title": e.get("title", ""),
+                       "published": e.get("published", ""), "link": e.get("link", "")} for e in feedparser.parse(r.content).entries]
         except requests.RequestException as e:
             print(f"WARNING: news feed failed: {url} ({type(e).__name__})")
     return items

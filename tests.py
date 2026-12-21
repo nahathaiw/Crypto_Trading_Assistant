@@ -1,17 +1,24 @@
 """Offline tests: no network, no API key. Run: python tests.py"""
 import json
 import tempfile
-from datetime import datetime, timezone
+import threading
+import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 import backtest
+import journal
 import llm
+import monitor
+import news
+import outcomes
+import run_cycle
 from features import build_features, hourly, make_labels, split_mask
 from config import FEE, SLIPPAGE, START_CASH
-from ledger import PaperLedger
+from ledger import PaperLedger, locked
 from market import headlines_for, indicators, rsi
 
 P = {"BTC": 100.0, "ETH": 10.0, "SOL": 1.0}
@@ -75,17 +82,43 @@ def test_buy_and_sell_fees():
 
 def test_risk_rules():
     led = PaperLedger()
-    assert led.risk_check(rec())[0]
+    assert led.risk_check(rec(), P)[0]
     for bad in (rec(action="HOLD"), rec(confidence=59), rec(size_pct=0), rec(size_pct=11), rec(action="SELL")):
-        assert not led.risk_check(bad)[0], bad
+        assert not led.risk_check(bad, P)[0], bad
 
 
 def test_daily_limit_resets_next_day():
     led = PaperLedger()
     day1, day2 = (datetime(2026, 1, d, tzinfo=timezone.utc) for d in (1, 2))
     for _ in range(3):
-        led.execute(rec(), P, day1)
-    assert not led.risk_check(rec(), day1)[0] and led.risk_check(rec(), day2)[0]
+        led.execute(rec(size_pct=5), P, day1)
+    eth = rec(coin="ETH")
+    assert not led.risk_check(eth, P, day1)[0] and led.risk_check(eth, P, day2)[0]
+
+
+def test_daily_limit_never_blocks_a_sell():
+    led = PaperLedger()
+    for _ in range(3):
+        led.execute(rec(size_pct=5), P)
+    assert not led.risk_check(rec(coin="ETH"), P)[0] and led.risk_check(rec(action="SELL"), P)[0]
+
+
+def test_limit_per_coin():
+    led = PaperLedger()
+    led.execute(rec(), P)
+    led.execute(rec(size_pct=5), P)
+    led.execute(rec(), P)                       # only about 5% of room is left, so this buy is cut
+    assert 19.9 < led.exposure("BTC", P) < 20.01
+    assert "limit for this coin" in led.risk_check(rec(), P, datetime.now(timezone.utc) + timedelta(days=1))[1]
+    assert led.risk_check(rec(coin="ETH"), P, datetime.now(timezone.utc) + timedelta(days=1))[0]
+
+
+def test_cooldown_after_stop_loss():
+    led, t = PaperLedger(), datetime(2026, 1, 1, tzinfo=timezone.utc)
+    led.execute(rec(), P, t)
+    assert led.stop_loss("BTC", {**P, "BTC": 90.0}, t)
+    assert "stop-loss" in led.risk_check(rec(), P, t + timedelta(hours=23))[1]
+    assert led.risk_check(rec(), P, t + timedelta(hours=24))[0] and led.risk_check(rec(coin="ETH"), P, t)[0]
 
 
 def test_ledger_save_and_load():
@@ -103,7 +136,7 @@ def test_stop_loss():
     led.execute(rec(), P)
     assert not led.stop_loss("BTC", {**P, "BTC": 96.0}) and led.stop_loss("BTC", {**P, "BTC": 95.0})
     assert led.qty["BTC"] == 0 and led.trades[-1]["why"] == "stop-loss"
-    assert led.trades_on(datetime.now(timezone.utc).date()) == 1      # the stop does not use up the daily limit
+    assert led.buys_on(datetime.now(timezone.utc).date()) == 1      # the stop does not use up the daily limit
 
 
 def test_backtest_stop_loss():
@@ -168,6 +201,106 @@ def test_splits_do_not_overlap():
     parts = [i[split_mask(i, n)] for n in ("train", "val", "test")]
     for a, b in zip(parts, parts[1:]):
         assert b.min() - a.max() > pd.Timedelta(hours=24)
+
+
+class Files:
+    """Point the live programs at a temporary folder and fixed prices, so tests never touch the real ledger."""
+    def __init__(self, prices):
+        self.prices = prices
+
+    def __enter__(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.ledger, self.log = Path(self.tmp.name) / "ledger.json", Path(self.tmp.name) / "log.csv"
+        new = {"LEDGER_FILE": self.ledger, "LOG_FILE": self.log, "live_prices": lambda: dict(self.prices)}
+        self.old = [(m, k, getattr(m, k)) for m in (journal, monitor, run_cycle) for k in new if hasattr(m, k)]
+        for m, k, _ in self.old:
+            setattr(m, k, new[k])
+        return self
+
+    def __exit__(self, *_):
+        for m, k, v in self.old:
+            setattr(m, k, v)
+        self.tmp.cleanup()
+
+    def buy(self, **kw):
+        led = PaperLedger.load(self.ledger)
+        led.execute(rec(**kw), P)
+        led.save(self.ledger, P)
+
+
+def full_rec(**kw):
+    return {**rec(**kw), "stop_loss_pct": 3, "reasons": ["a"], "valid": True}
+
+
+def test_monitor_sells_and_logs():
+    with Files({**P, "BTC": 90.0}) as f:
+        assert monitor.check() == "no open positions"
+        f.buy()
+        assert "sold BTC" in monitor.check() and PaperLedger.load(f.ledger).qty["BTC"] == 0
+        row = pd.read_csv(f.log).iloc[-1]
+        assert row["mode"] == "monitor" and row["risk_check"] == "stop-loss"
+
+
+def test_monitor_survives_an_error():
+    assert "WARNING" in monitor.safely(lambda: 1 / 0)
+
+
+def test_stop_loss_runs_before_news_and_ml():
+    with Files({**P, "BTC": 90.0}) as f:
+        f.buy()
+        old, run_cycle.get_news = run_cycle.get_news, lambda: 1 / 0
+        try:
+            run_cycle.run_cycle("auto")
+        except ZeroDivisionError:
+            pass
+        finally:
+            run_cycle.get_news = old
+        assert PaperLedger.load(f.ledger).qty["BTC"] == 0
+
+
+def test_trade_uses_the_price_after_approval():
+    with Files({**P, "BTC": 120.0}) as f:       # it was 100 when the LLM answered
+        _, decision, price = run_cycle.settle("approval", "BTC", ({}, {}, full_rec(), 0, None), True)
+        assert decision == "executed" and price == 120 and PaperLedger.load(f.ledger).trades[-1]["price"] > 120
+
+
+def test_settle_sees_a_sale_by_the_monitor():
+    with Files({**P, "BTC": 90.0}) as f:
+        f.buy()
+        monitor.check()                         # sells while a person is still thinking about "SELL"
+        why, decision, _ = run_cycle.settle("approval", "BTC", ({}, {}, full_rec(action="SELL"), 0, None), True)
+        assert decision == "skipped" and why == "nothing to sell" and len(PaperLedger.load(f.ledger).trades) == 2
+
+
+def test_lock_makes_others_wait():
+    with tempfile.TemporaryDirectory() as d:
+        path, order = Path(d) / "x.json", []
+
+        def other():
+            with locked(path):
+                order.append("second")
+        with locked(path):
+            t = threading.Thread(target=other)
+            t.start()
+            time.sleep(.1)
+            order.append("first")
+        t.join(5)
+        assert order == ["first", "second"]
+
+
+def test_headlines_are_saved_once():
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "h.csv"
+        a, b = ({"source": "x", "title": t, "published": "", "link": ""} for t in ("A, with comma", "B"))
+        assert news.save_headlines([a], path) == 1 and news.save_headlines([b, a, b], path) == 1
+        assert list(pd.read_csv(path)["title"]) == ["A, with comma", "B"]
+
+
+def test_confidence_table():
+    rows = [("BUY", 65, 2.0), ("BUY", 69, -1.0), ("SELL", 75, -3.0), ("HOLD", 80, 5.0), ("BUY", 65, None)]
+    got = outcomes.by_confidence([dict(zip(("action", "confidence", "next_24h_pct"), r)) for r in rows])
+    assert got == [{"confidence": "60-69", "answers": 2, "right": 1, "avg_gain_pct": 0.5},
+                   {"confidence": "70-79", "answers": 1, "right": 1, "avg_gain_pct": 3.0}]
 
 
 if __name__ == "__main__":

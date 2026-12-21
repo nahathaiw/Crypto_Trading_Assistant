@@ -34,6 +34,7 @@ and, when available, predictions from three machine-learning models.
 """).replace("""- Never suggest leverage.""", """- ml_prediction gives each model's probability that the price moves more than +1% (up),
   less than -1% (down) or in between (sideways) over the next 24 hours. The models are weak:
   about 40% accuracy on past data, where guessing gives 33%. Treat them as one signal among others.
+- portfolio shows if the coin is held, its share of the balance, its profit or loss, and the cash left.
 - SELL only makes sense if the coin is held. SELL closes the whole position.
 - Never suggest leverage.""")
 
