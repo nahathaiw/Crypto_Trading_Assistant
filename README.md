@@ -1,6 +1,6 @@
 # AI Crypto Trading Assistant
 
-An LLM reads crypto prices and news and suggests BUY, SELL or HOLD with reasons. Fixed rules in code decide whether the trade is allowed. **Paper money only.** A student project, not financial advice.
+An LLM reads crypto prices, machine-learning predictions and US inflation (CPI) reports, and suggests BUY, SELL or HOLD with reasons. Fixed rules in code decide whether the trade is allowed. **Paper money only.** A student project, not financial advice.
 
 How it works: [ARCHITECTURE.md](notes/ARCHITECTURE.md). Results: see the [website](https://nahathaiw.github.io/Crypto_Trading_Assistant/). History: [LOG.md](notes/LOG.md). Problems and fixes: [BUGS.md](notes/BUGS.md). Related research: [REF_PAPERS.md](notes/REF_PAPERS.md).
 

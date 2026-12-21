@@ -1,0 +1,31 @@
+Trend filter check, 2026-12-21. Real gpt-6.1-terra answers, paper money. 'filter' = the same answers with trading/trend.py applied to buys.
+Rising market, 90 days to 2026-10-01 04:00 UTC, no CPI report:
+  BTC AI no filter {'return_pct': 1.78, 'max_drawdown_pct': -1.13, 'trades': 11.0, 'win_rate_pct': 50.0, 'avg_invested_pct': 6.1} {'HOLD': 74, 'BUY': 9, 'SELL': 7} calls 90 cost $0.106 time 363s
+  BTC AI filter {'return_pct': 0.0, 'max_drawdown_pct': 0.0, 'trades': 0.0, 'win_rate_pct': None, 'avg_invested_pct': 0.0} {'HOLD': 74, 'BUY': 9, 'SELL': 7} calls 90 cost $0.106 time 363s
+  BTC hold10 {'return_pct': 3.49, 'max_drawdown_pct': -0.96, 'trades': 1.0, 'win_rate_pct': None, 'avg_invested_pct': 11.3}
+  BTC ML no filter {'return_pct': 0.0, 'max_drawdown_pct': 0.0, 'trades': 0.0, 'win_rate_pct': None, 'avg_invested_pct': 0.0} {'HOLD': 90} calls 90 cost $0.114 time 267s
+  BTC ML filter {'return_pct': 0.0, 'max_drawdown_pct': 0.0, 'trades': 0.0, 'win_rate_pct': None, 'avg_invested_pct': 0.0} {'HOLD': 90} calls 90 cost $0.114 time 267s
+  BTC hold10 {'return_pct': 3.49, 'max_drawdown_pct': -0.96, 'trades': 1.0, 'win_rate_pct': None, 'avg_invested_pct': 11.3}
+  ETH AI no filter {'return_pct': 0.68, 'max_drawdown_pct': -0.45, 'trades': 8.0, 'win_rate_pct': 66.7, 'avg_invested_pct': 2.2} {'HOLD': 77, 'BUY': 8, 'SELL': 5} calls 90 cost $0.102 time 349s
+  ETH AI filter {'return_pct': 0.0, 'max_drawdown_pct': 0.0, 'trades': 0.0, 'win_rate_pct': None, 'avg_invested_pct': 0.0} {'HOLD': 77, 'BUY': 8, 'SELL': 5} calls 90 cost $0.102 time 349s
+  ETH hold10 {'return_pct': 5.56, 'max_drawdown_pct': -0.92, 'trades': 1.0, 'win_rate_pct': None, 'avg_invested_pct': 12.3}
+  ETH ML no filter {'return_pct': 0.0, 'max_drawdown_pct': 0.0, 'trades': 0.0, 'win_rate_pct': None, 'avg_invested_pct': 0.0} {'HOLD': 90} calls 90 cost $0.114 time 266s
+  ETH ML filter {'return_pct': 0.0, 'max_drawdown_pct': 0.0, 'trades': 0.0, 'win_rate_pct': None, 'avg_invested_pct': 0.0} {'HOLD': 90} calls 90 cost $0.114 time 266s
+  ETH hold10 {'return_pct': 5.56, 'max_drawdown_pct': -0.92, 'trades': 1.0, 'win_rate_pct': None, 'avg_invested_pct': 12.3}
+Falling market, 60 days to 2026-12-21 04:00 UTC:
+BTC AI       before  return -0.26% dd -0.26% trades 2 invested 0.1% {'HOLD': 50, 'SELL': 9, 'BUY': 1} | buys checked: []
+BTC AI       after   return +0.00% dd 0.00% trades 0 invested 0.0% {'HOLD': 50, 'SELL': 9, 'BUY': 1} | buys checked: [('2026-12-13 08:00', 'ML forecast is not clearly up')]
+BTC ML       before  return +0.00% dd 0.00% trades 0 invested 0.0% {'HOLD': 60} | buys checked: []
+BTC ML       after   return +0.00% dd 0.00% trades 0 invested 0.0% {'HOLD': 60} | buys checked: []
+BTC Research before  return +0.00% dd 0.00% trades 0 invested 0.0% {'HOLD': 60} | buys checked: []
+BTC Research after   return +0.00% dd 0.00% trades 0 invested 0.0% {'HOLD': 60} | buys checked: []
+BTC ML only  before  return -2.28% dd -3.48% trades 18 invested 1.8%  | buys checked: []
+BTC ML only  after   return +0.00% dd 0.00% trades 0 invested 0.0%  | buys checked: {'close must exceed a rising 50-day average': 15}
+ETH AI       before  return -0.16% dd -0.16% trades 2 invested 0.1% {'HOLD': 46, 'SELL': 13, 'BUY': 1} | buys checked: []
+ETH AI       after   return +0.00% dd 0.00% trades 0 invested 0.0% {'HOLD': 46, 'SELL': 13, 'BUY': 1} | buys checked: [('2026-12-13 08:00', 'ML forecast is not clearly up')]
+ETH ML       before  return +0.00% dd 0.00% trades 0 invested 0.0% {'HOLD': 60} | buys checked: []
+ETH ML       after   return +0.00% dd 0.00% trades 0 invested 0.0% {'HOLD': 60} | buys checked: []
+ETH ML only  before  return -2.45% dd -4.13% trades 23 invested 3.0%  | buys checked: []
+ETH ML only  after   return +0.00% dd 0.00% trades 0 invested 0.0%  | buys checked: {'close must exceed a rising 50-day average': 23}
+ETH Research before  return +0.00% dd 0.00% trades 0 invested 0.0% {'HOLD': 60} | buys checked: []
+ETH Research after   return +0.00% dd 0.00% trades 0 invested 0.0% {'HOLD': 60} | buys checked: []

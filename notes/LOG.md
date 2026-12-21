@@ -167,3 +167,17 @@ Added `--trend-filter` on top of `benchmark-1` (cd829f6). Requires a clear upwar
 ### 2026-12-21 — Paper trading default
 
 Enabled the trend filter by default for approval, auto and research paper cycles. Use `--no-trend-filter` for the original entry behavior. Tag `benchmark-1` remains at cd829f6. SOL purchases are blocked while no SOL forecast exists. No model calls, ledger resets, new trading experiments or scheduled runs.
+
+### 2026-12-21 — Real AI in a falling and a rising market
+
+`gpt-6.1-terra`, CPI prompts, one decision per day, normal backtest rules without the trend filter. Falling: 60 days to 21 December. Rising: 90 days to 1 October, chosen because prices rose from July to September. The CPI table has no report for those dates, so the AI saw "not available". Total cost about $1.36, including Research in the falling market.
+
+| Return | BTC falling | ETH falling | BTC rising | ETH rising |
+|---|---:|---:|---:|---:|
+| AI trader | -0.26% | -0.16% | +1.78% | +0.68% |
+| AI + ML | 0.00% | 0.00% | 0.00% | 0.00% |
+| Research | 0.00% | 0.00% | not run | not run |
+| Buy and hold 10% | -4.42% | -3.74% | +3.49% | +5.56% |
+| Random (average) | -3.00% | -3.54% | +1.63% | +2.55% |
+
+AI + ML and Research answered HOLD every day. The AI trader's rising-market results are inside the random range, so they do not show skill. With the trend filter applied to the same answers, every AI buy was blocked in both markets ([output](../data/output/trend_filter_ai_20261221.txt)). The filter is still on by default in the paper cycle. One change to `trading/research.py`: an unusable analyst report no longer stops the run.

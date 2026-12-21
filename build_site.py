@@ -13,6 +13,9 @@ e = lambda x: html.escape(str(x))
 MISSING = '<p class="note">Not run yet.</p>'
 
 
+BULL_FILE = DATA / "backtest_bull.json"     # backtest.py BTC ETH --days 90 --end "2026-10-01 04:00", then renamed
+
+
 def load(path):
     return json.loads(path.read_text()) if path.exists() else None
 
@@ -179,23 +182,26 @@ def main():
     page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Crypto Trading Assistant</title><style>{CSS}</style></head><body><main>
 <h1>AI Crypto Trading Assistant</h1>
-<p class="lead">An LLM reads prices and news and suggests a trade. Fixed rules in code decide whether it is allowed. All trades use paper money.</p>
+<p class="lead">An LLM reads prices, machine-learning predictions and US inflation (CPI) reports, and suggests a trade. Fixed rules in code decide whether it is allowed. All trades use paper money.</p>
 <p class="links">{nav}</p>
 <h2>How it works</h2>
-<ol><li>Python fetches BTC, ETH and SOL prices from Binance's public data, and headlines from CoinDesk and Cointelegraph.</li>
+<ol><li>Python fetches BTC, ETH and SOL prices from Binance's public data. The latest US CPI report comes from a small table, checked against the official figures.</li>
 <li>Python calculates the indicators: moving averages, RSI and % change.</li>
 <li>For BTC and ETH, three machine-learning models estimate the chance of a move up or down in the next 24 hours.</li>
-<li>The LLM ({e(MODEL.split(":", 1)[1])}) rates the news, then returns BUY, SELL or HOLD as JSON with its reasons.</li>
-<li>The code checks the answer: at most {MAX_PCT_PER_TRADE}% of the balance per buy and {MAX_COIN_PCT}% per coin, {MAX_TRADES_PER_DAY} buys per day, no new buy for {COOLDOWN_HOURS} hours after a stop-loss, and at least {MIN_CONFIDENCE} confidence. An invalid answer becomes HOLD. A position that falls {STOP_LOSS_PCT}% below its buy price is sold.</li>
+<li>The LLM ({e(MODEL.split(":", 1)[1])}) reads all of this, then returns BUY, SELL or HOLD as JSON with its reasons.</li>
+<li>The code checks the answer: at most {MAX_PCT_PER_TRADE}% of the balance per buy and {MAX_COIN_PCT}% per coin, {MAX_TRADES_PER_DAY} buys per day, no new buy for {COOLDOWN_HOURS} hours after a stop-loss, and at least {MIN_CONFIDENCE} confidence. An invalid answer becomes HOLD. A position that falls {STOP_LOSS_PCT}% below its buy price is sold. A trend filter also blocks a buy unless the ML models lean up and the price is above a rising 50-day average.</li>
 <li>In approval mode a person answers y or n in the terminal. In auto mode the paper trade goes through by itself. Every decision is logged.</li></ol>
 <h2>Live paper trading</h2>{live_section()}
 <h2>Machine-learning models</h2>{ml_section()}
 <h2>Test scenarios</h2>{scenario_section()}
-<h2>Backtest with the AI</h2>{backtest_section(ai_backtest())}
+<h2>Backtest in a falling market</h2>{backtest_section(ai_backtest())}
+<h2>Backtest in a rising market</h2>{backtest_section(BULL_FILE)}
 <h2>Longer backtest without the AI</h2>{backtest_section(LONG_BACKTEST_FILE)}
 <h2>Limitations</h2><ul>
 <li>The backtests cover short periods, so they cannot show that a strategy will work in the future.</li>
-<li>Old headlines were not available, so the AI got "neutral" news in the backtest. It tests the AI on price data only.</li>
+<li>The first version read news headlines. It was replaced by CPI reports, because old headlines were not available for testing. The live decisions and the test scenarios on this page are from the news version.</li>
+<li>The CPI table starts with the report of 14 October 2026, so the AI had no CPI report in the rising-market test. The backtest charts do not include the trend filter, which was added later. In a separate check with the same AI answers, the filter blocked every buy the AI trader made, in both markets.</li>
+<li>In the rising market the AI trader made a small profit but earned less than holding 10%. Its result was well inside the range of random trading, so it does not show skill.</li>
 <li>The live run was a short demo, not the week planned in the proposal, so approval and auto mode were not compared over time.</li>
 <li>CoinDesk's feed was rate limited during the live runs, so they used Cointelegraph headlines only.</li>
 <li>In live use the stop-loss is checked every 5 minutes, but only while the monitor is running on my computer. It is a trigger, not a guaranteed maximum loss. The AI's own stop-loss suggestion is logged but not used.</li>
@@ -207,7 +213,7 @@ def main():
 </main><script>{JS}</script></body></html>"""
     (DOCS / "index.html").write_text(page)
     print(f"Built {DOCS / 'index.html'} ({len(page) // 1024} KB)")
-    for name, f in (("live log", LOG_FILE), ("scenarios", SCENARIO_FILE), ("backtest", ai_backtest()), ("longer backtest", LONG_BACKTEST_FILE)):
+    for name, f in (("live log", LOG_FILE), ("scenarios", SCENARIO_FILE), ("backtest", ai_backtest()), ("longer backtest", LONG_BACKTEST_FILE), ("rising market", BULL_FILE)):
         print(f"  {name}: {'included' if f.exists() else 'MISSING, shown as not run yet'}")
 
 
