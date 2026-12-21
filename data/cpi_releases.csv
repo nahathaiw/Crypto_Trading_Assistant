@@ -1,0 +1,5 @@
+month,released_utc,cpi_mom,core_mom,forecast_cpi_mom,forecast_core_mom,cpi_yoy,core_yoy,forecast_source
+2026-09,2026-10-14 12:30,0.6,0.3,0.6,0.2,3.7,2.6,press reports (sources differ slightly)
+2026-10,2026-11-10 13:30,0.4,0.3,0.3,0.2,,,Dow Jones (FactSet: 0.2 and 0.2)
+2026-11,2026-12-10 13:30,-0.1,0.2,-0.1,0.2,3.7,2.9,FactSet
+2026-12,2027-01-13 13:30,,,,,,,

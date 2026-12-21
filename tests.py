@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 import backtest
+import cpi
 import journal
 import llm
 import monitor
@@ -21,6 +22,12 @@ from config import FEE, SLIPPAGE, START_CASH
 from ledger import PaperLedger, locked
 from market import headlines_for, indicators, rsi
 
+
+def no_llm(*_, **__):
+    raise AssertionError("a test tried to call the real LLM")
+
+
+llm.reply = no_llm      # tests must never cost money
 P = {"BTC": 100.0, "ETH": 10.0, "SOL": 1.0}
 
 
@@ -248,13 +255,13 @@ def test_monitor_survives_an_error():
 def test_stop_loss_runs_before_news_and_ml():
     with Files({**P, "BTC": 90.0}) as f:
         f.buy()
-        old, run_cycle.get_news = run_cycle.get_news, lambda: 1 / 0
+        old, run_cycle.ml_predictions = run_cycle.ml_predictions, lambda: 1 / 0
         try:
             run_cycle.run_cycle("auto")
         except ZeroDivisionError:
             pass
         finally:
-            run_cycle.get_news = old
+            run_cycle.ml_predictions = old
         assert PaperLedger.load(f.ledger).qty["BTC"] == 0
 
 
@@ -301,6 +308,21 @@ def test_confidence_table():
     got = outcomes.by_confidence([dict(zip(("action", "confidence", "next_24h_pct"), r)) for r in rows])
     assert got == [{"confidence": "60-69", "answers": 2, "right": 1, "avg_gain_pct": 0.5},
                    {"confidence": "70-79", "answers": 1, "right": 1, "avg_gain_pct": 3.0}]
+
+
+def test_cpi_is_never_known_early():
+    t = cpi.load()
+    release = pd.Timestamp("2026-11-10 13:30", tz="UTC")
+    before, after = cpi.latest(release - pd.Timedelta(minutes=1), t), cpi.latest(release, t)
+    assert before["month"] == "2026-09" and after["month"] == "2026-10" and after["days_since_release"] == 0
+    assert before["days_to_next_release"] == 0 and after["days_to_next_release"] == 30
+    assert cpi.latest(pd.Timestamp("2020-01-01", tz="UTC"), t) is None
+
+
+def test_cpi_surprise():
+    row = {"cpi_mom": .2, "core_mom": .2, "forecast_cpi_mom": .2, "forecast_core_mom": .2}
+    assert cpi.surprise(row) == "as expected"
+    assert cpi.surprise({**row, "core_mom": .3}) == "hotter than expected" and cpi.surprise({**row, "cpi_mom": .1}) == "cooler than expected"
 
 
 if __name__ == "__main__":

@@ -10,7 +10,8 @@ python backtest.py BTC ETH --no-ai --days 172                        no LLM, sav
 - "AI + ML" is the same LLM, but it also sees the three ML predictions and its position.
 - "ML only" has no LLM: buy when the models' average says up, sell when it says down.
 - The ML models were trained and tuned only on data from before July 2026.
-- No old headlines are available, so the AI gets "neutral" news. This tests it on price data only.
+- With EVENTS = "cpi" the AI sees the US CPI reports that were already public at that moment.
+  With "news" it gets "neutral" news, because no old headlines are available.
 """
 import argparse
 import hashlib
@@ -21,9 +22,10 @@ from datetime import datetime, timezone
 
 import pandas as pd
 
+import cpi
 import llm
 import predict
-from config import CACHE_FILE, BACKTEST_FILE, COINS, DATA, FEE, INTERVAL, LONG_BACKTEST_FILE, MAX_PCT_PER_TRADE, MODEL, SLIPPAGE, START_CASH
+from config import CACHE_FILE, BACKTEST_FILE, COINS, DATA, EVENTS, FEE, INTERVAL, LONG_BACKTEST_FILE, MAX_PCT_PER_TRADE, MODEL, SLIPPAGE, START_CASH
 from features import ML_COINS, VAL_END, load_history
 from ledger import PaperLedger
 from market import get_candles, indicators
@@ -104,10 +106,13 @@ def next_24h(df, i):
 def ai_decider(coin, df, cache, decisions, ml=None, new_calls=True):
     """Every answer is added to decisions, with what the price did next (the LLM never sees that)."""
     system = llm.TRADER_SYSTEM if ml is None else llm.TRADER_SYSTEM_ML
+    cpi_table = cpi.load()
 
     def decide(i, led):
         extra = () if ml is None else (ml[df["time"].iloc[i]], led.position(coin, {coin: df["close"].iloc[i]}))
-        prompt = llm.trader_prompt(coin, indicators(df.iloc[i - WINDOW + 1:i + 1]), NO_NEWS, *extra)
+        closed = df["time"].iloc[i] + pd.Timedelta(hours=4)      # the decision moment: only CPI reports already public
+        event = cpi.latest(closed, cpi_table) if EVENTS == "cpi" else NO_NEWS
+        prompt = llm.trader_prompt(coin, indicators(df.iloc[i - WINDOW + 1:i + 1]), event, *extra)
         key = hashlib.sha256((MODEL + system + prompt).encode()).hexdigest()
         if key not in cache:
             if not new_calls:

@@ -5,7 +5,7 @@ import os
 import re
 import time
 
-from config import MAX_PCT_PER_TRADE, MODEL
+from config import EVENTS, MAX_PCT_PER_TRADE, MODEL
 
 SENTIMENT_SYSTEM = """You are a crypto news analyst. You get recent headlines about one coin.
 Reply with ONLY this JSON: {"sentiment": "positive|neutral|negative", "summary": "one short sentence"}
@@ -37,6 +37,20 @@ and, when available, predictions from three machine-learning models.
 - portfolio shows if the coin is held, its share of the balance, its profit or loss, and the cash left.
 - SELL only makes sense if the coin is held. SELL closes the whole position.
 - Never suggest leverage.""")
+
+# With EVENTS = "cpi", both prompts talk about the inflation report instead of the news.
+CPI_RULE = """- us_cpi is the latest US inflation report, compared with what economists expected. Hotter than expected
+  is often bad for crypto, and cooler is often good. It matters most in the first days after the release,
+  so an old report, or one that came in as expected, is a weak signal.
+- If the signals conflict"""
+
+
+def for_cpi(system):
+    return system.replace("a news sentiment summary", "the latest US CPI inflation report").replace("- If the signals conflict", CPI_RULE)
+
+
+if EVENTS == "cpi":
+    TRADER_SYSTEM, TRADER_SYSTEM_ML = for_cpi(TRADER_SYSTEM), for_cpi(TRADER_SYSTEM_ML)
 
 _client = None
 
@@ -116,8 +130,9 @@ def validate(coin, raw):
             "valid": True}
 
 
-def trader_prompt(coin, ind, sent, ml=None, portfolio=None):
-    data = {"coin": coin, "indicators": ind, "news": sent}
+def trader_prompt(coin, ind, event, ml=None, portfolio=None):
+    """event: the CPI block, or the news sentiment when EVENTS is "news"."""
+    data = {"coin": coin, "indicators": ind, "us_cpi" if EVENTS == "cpi" else "news": event or "not available"}
     if portfolio is not None:
         data |= {"ml_prediction": ml or "not available for this coin", "portfolio": portfolio}
     return json.dumps(data)
