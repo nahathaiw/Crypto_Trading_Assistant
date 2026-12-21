@@ -30,3 +30,7 @@ Found while reviewing the design (2026-12-21).
 | 14 | One coin could take up almost the whole balance | Only the size of each buy was limited | At most 20% per coin (`ledger.py`, tested) |
 | 15 | A normal SELL could be blocked after 3 trades in a day | The daily limit counted sells too | The limit is for buys only (tested) |
 | 16 | The scenarios tested an older prompt than the live run uses | The new prompt was not added to `scenarios.py` | Fixed, but not run with the real LLM yet |
+
+| # | Problem | Cause | Fix |
+|---|---|---|---|
+| - | OpenAI refused the first call (error 400) | `gpt-6.1-terra` only accepts its default temperature, and the code asked for 0.2 | The setting is left out for GPT-6 models (`llm.py`) |

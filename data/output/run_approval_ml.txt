@@ -1,0 +1,33 @@
+WARNING: news feed failed: https://www.coindesk.com/arc/outboundfeeds/rss/ (HTTPError)
+Mode: approval | 30 headlines
+=== BTC @ 45054.34 (last closed candle 45159.03) | RSI 41.8 | SMA20 46245.1305 | SMA50 45929.9286 | 24h -2.9% | 7d -3.7%
+Account: {'holding': False, 'exposure_pct': 0.0, 'profit_pct': 0.0, 'cash_pct': 100.0}
+News (7 headlines): negative - Bitcoin faced price declines, ETF outflows, and higher mining fees despite a brief rebound.
+ML next 24h: random_forest up 40% side 27% down 33% | xgboost up 38% side 28% down 35% | lstm up 43% side 23% down 34%
+LLM: HOLD 0%  confidence 72
+  - Price is below both moving averages, with negative 24-hour and 7-day returns.
+  - News sentiment is negative.
+  - Weak model predictions lean upward, conflicting with technical and news signals.
+Risk check: HOLD: nothing to do
+Decision: skipped at 45049.99 (HOLD: nothing to do)
+=== ETH @ 1493.54 (last closed candle 1496.76) | RSI 48.1 | SMA20 1528.0845 | SMA50 1464.6204 | 24h -3.58% | 7d 3.01%
+Account: {'holding': False, 'exposure_pct': 0.0, 'profit_pct': 0.0, 'cash_pct': 100.0}
+News (4 headlines): positive - Ethereum’s quantum-safety plans and regained No. 2 ranking buoy sentiment amid Aave debt concerns.
+ML next 24h: random_forest up 42% side 25% down 34% | xgboost up 41% side 26% down 33% | lstm up 43% side 24% down 33%
+LLM: HOLD 0%  confidence 70
+  - Price is below the 20-period SMA but above the 50-period SMA.
+  - The 3.58% daily decline contrasts with positive news sentiment.
+  - Models lean slightly bullish, but their predictive accuracy is weak.
+Risk check: HOLD: nothing to do
+Decision: skipped at 1493.19 (HOLD: nothing to do)
+=== SOL @ 57.84 (last closed candle 57.91) | RSI 45.9 | SMA20 58.934 | SMA50 57.341 | 24h -3.32% | 7d 1.26%
+Account: {'holding': False, 'exposure_pct': 0.0, 'profit_pct': 0.0, 'cash_pct': 100.0}
+News (0 headlines): neutral - No recent headlines found.
+ML next 24h: no prediction for this coin
+LLM: HOLD 0%  confidence 72
+  - Price is below the 20-period SMA but above the 50-period SMA.
+  - RSI is neutral; the 24-hour decline contrasts with the 7-day gain.
+  - No recent headlines or model predictions provide additional confirmation.
+Risk check: HOLD: nothing to do
+Decision: skipped at 57.83 (HOLD: nothing to do)
+Equity now: 10000.00 USDT | cash 10000.00 | log: decision_log.csv

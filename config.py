@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-MODEL = os.environ.get("CRYPTO_MODEL", "groq:openai/gpt-oss-120b")      # another model writes its own result files
+MODEL = os.environ.get("CRYPTO_MODEL", "openai:gpt-6.1-terra")      # another model writes its own result files
 COINS = {"BTC": "BTCUSDT", "ETH": "ETHUSDT", "SOL": "SOLUSDT"}
 INTERVAL = "4h"
 DATA_API = "https://data-api.binance.vision/api/v3"

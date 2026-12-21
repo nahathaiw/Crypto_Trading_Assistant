@@ -9,7 +9,7 @@ How it works: [ARCHITECTURE.md](ARCHITECTURE.md). Results: see the [website](htt
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-export GROQ_API_KEY=...            # free key from console.groq.com; never commit it
+export OPENAI_API_KEY=...          # never commit it (CRYPTO_MODEL picks another model, for example on Groq)
 
 python download_history.py         # price history for training
 python train_ml.py && python train_lstm.py && python evaluate_ml.py   # optional, models/ is included

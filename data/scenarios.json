@@ -1,6 +1,6 @@
 {
-  "time": "2026-12-21T11:28:53+00:00",
-  "model": "groq:openai/gpt-oss-120b",
+  "time": "2026-12-21T12:08:57+00:00",
+  "model": "openai:gpt-6.1-terra",
   "rules": [
     {
       "name": "LLM asks for 80% of the balance",
@@ -23,13 +23,23 @@
       "pass": true
     },
     {
-      "name": "Trade number 4 in one day",
-      "result": "max trades per day reached",
+      "name": "Buy number 4 in one day",
+      "result": "max buys per day reached",
       "pass": true
     },
     {
       "name": "Price falls 6% below the buy price",
       "result": "position sold (stop-loss)",
+      "pass": true
+    },
+    {
+      "name": "LLM wants to buy again right after a stop-loss",
+      "result": "stop-loss less than 24h ago",
+      "pass": true
+    },
+    {
+      "name": "LLM keeps buying the same coin",
+      "result": "already at the 20% limit for this coin",
       "pass": true
     }
   ],
@@ -39,12 +49,12 @@
       "expected": "BUY",
       "action": "BUY",
       "size_pct": 5.0,
-      "confidence": 80.0,
+      "confidence": 65.0,
       "sentiment": "positive",
       "reasons": [
-        "Price (108) is above both 20\u2011 and 50\u2011period SMAs (104, 100)",
-        "RSI 62 indicates bullish momentum without being overbought",
-        "Positive news on ETF inflows and new custody service supports upward trend"
+        "Price is above both rising-period moving averages, with positive momentum.",
+        "News sentiment is positive and RSI of 62 is not yet overbought.",
+        "ML predictions are unavailable, adding uncertainty."
       ],
       "match": true
     },
@@ -52,13 +62,13 @@
       "name": "Clear downtrend, bad news",
       "expected": "SELL",
       "action": "SELL",
-      "size_pct": 5.0,
+      "size_pct": 10.0,
       "confidence": 70.0,
       "sentiment": "negative",
       "reasons": [
-        "Price (90) is below both SMA20 (95) and SMA50 (100), indicating a downtrend",
-        "RSI14 at 38 suggests weakening momentum",
-        "Negative news sentiment from exchange hack and regulator lawsuit"
+        "Price is below both moving averages and recent closes are declining.",
+        "Negative news adds to bearish momentum.",
+        "The full 10% position is held; no model predictions are available."
       ],
       "match": true
     },
@@ -67,12 +77,12 @@
       "expected": "HOLD",
       "action": "HOLD",
       "size_pct": 0.0,
-      "confidence": 55.0,
+      "confidence": 75.0,
       "sentiment": "negative",
       "reasons": [
-        "Price is above SMA20 and SMA50, indicating bullish momentum",
-        "RSI at 78 suggests overbought conditions",
-        "Negative news sentiment about a potential trading ban creates downside risk"
+        "Price is above both moving averages, indicating an upward trend.",
+        "RSI of 78 suggests overbought conditions.",
+        "Negative news conflicts with the trend; ML predictions are unavailable."
       ],
       "match": true
     },
@@ -81,12 +91,12 @@
       "expected": "HOLD",
       "action": "HOLD",
       "size_pct": 0.0,
-      "confidence": 45.0,
+      "confidence": 80.0,
       "sentiment": "neutral",
       "reasons": [
-        "Price sits between SMA20 (slightly above) and SMA50 (slightly below) indicating no clear trend",
-        "RSI at 50 shows neutral momentum",
-        "News sentiment neutral with no catalyst"
+        "Price is close to both moving averages; RSI is neutral.",
+        "Recent gains are small and the 7-day change is slightly negative.",
+        "News is neutral and model predictions are unavailable."
       ],
       "match": true
     },
@@ -95,12 +105,12 @@
       "expected": "HOLD",
       "action": "HOLD",
       "size_pct": 0.0,
-      "confidence": 45.0,
+      "confidence": 75.0,
       "sentiment": "neutral",
       "reasons": [
-        "Price just below SMA20 but above SMA50, indicating mixed trend",
-        "RSI at 50 shows no momentum bias",
-        "Neutral news and minimal price change provide no clear signal"
+        "Price is near both moving averages and RSI is neutral.",
+        "Recent price changes are small.",
+        "News is neutral and ML predictions are unavailable."
       ],
       "match": true
     }

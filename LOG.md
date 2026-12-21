@@ -31,3 +31,9 @@ Times are Taipei time. Raw terminal output is in `data/output/`.
 - New 172-day backtest without the LLM, 2026-07-02 to 2026-12-21. BTC: ML only -2.28%, 10% buy and hold -2.37%, MA crossover +1.78%, random -1.86%. ETH: ML only +1.99%, 10% buy and hold -0.58%, MA crossover +0.47%, random -2.23%. The BTC MA crossover only matched the top edge of the range that 90% of the random traders reached (+1.78%), and the other ML and MA results are inside it, so this does not show skill.
 - Confidence check on the 13 BUY and SELL answers for BTC: 60-69 was right 5 of 10 times, 70-79 2 of 3. Too few to conclude anything.
 - **Not finished:** AI trader on ETH, and AI + ML on both coins (needs Groq).
+
+## 2026-12-21, 20:07-20:12: OpenAI model
+- Groq could not be upgraded, so the default model is now `gpt-6.1-terra` from OpenAI. `gpt-oss-120b` results are kept.
+- Scenarios with the new model: 5 of 5 as expected, risk rules 8 of 8, same input 5 times: HOLD 5.
+- First live run with the ML predictions (approval mode): BTC, ETH and SOL all HOLD at confidence 70-72. No approval question was asked. CoinDesk was still rate limiting us.
+- The 60-day AI + ML backtest is paused at my request, to save credit. Finished answers are saved.

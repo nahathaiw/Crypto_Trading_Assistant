@@ -137,7 +137,7 @@ build_site.py         turns the saved results into docs/index.html
 models/               the three trained models
 data/                 ledger, decision log and results
 docs/                 the website that GitHub Pages shows
-.groq_env             my Groq key; git ignores it
+.env_openai           my OpenAI key; git ignores it (.groq_env: the earlier Groq key)
 ```
 
 ## The machine-learning flow
@@ -192,7 +192,7 @@ evaluate_ml.py           -> ml_results.json ------------------+-> build_site.py 
 backtest.py              -> backtest.json, backtest_long.json +
 ```
 
-The website is a static page. It shows saved results and cannot trade or call the LLM, so the Groq key is never on it.
+The website is a static page. It shows saved results and cannot trade or call the LLM, so no API key is ever on it.
 
 ## Known limits
 
@@ -200,4 +200,4 @@ The website is a static page. It shows saved results and cannot trade or call th
 - The file lock needs Linux or macOS.
 - The models are only slightly better than guessing, and no strategy has shown real skill yet.
 - `scenarios.py` and the live run have not used the real LLM since the newer rules were added.
-- Groq's free plan allows 100 LLM calls per day for this model.
+- The LLM is `gpt-6.1-terra` from OpenAI. The first runs used `gpt-oss-120b` on Groq, whose free plan allows only 100 calls per day.

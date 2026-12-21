@@ -51,6 +51,11 @@ def chart(coin, res):
             f'<script type="application/json">{data}</script></figure>')
 
 
+def ai_backtest():
+    """The current model's backtest, or the earlier gpt-oss-120b one until that is finished."""
+    return BACKTEST_FILE if BACKTEST_FILE.exists() else DATA / "backtest.json"
+
+
 def backtest_section(path):
     d = load(path)
     if not d:
@@ -58,7 +63,9 @@ def backtest_section(path):
     out = [f'<p>{d["days"]} days of real {e(d["interval"])} candles, one decision per day, filled at the next candle\'s open. '
            f'Every strategy starts with {START_CASH:,} USDT and pays the same {FEE * 100:g}% fee and {SLIPPAGE * 100:g}% slippage. The AI, crossover and random '
            f'traders may put at most {MAX_PCT_PER_TRADE}% into each buy and {MAX_COIN_PCT}% into one coin. They share a {STOP_LOSS_PCT}% stop-loss, with no new buy for {COOLDOWN_HOURS} hours after it.</p>']
-    if not d["model"]:
+    if d["model"]:
+        out.append(f'<p>The AI in this test is {e(d["model"].split(":", 1)[1])}. "AI + ML" is the same AI, but it also sees the machine-learning predictions and its own position.</p>')
+    else:
         out.append('<p class="note">This run does not include the AI trader, because it would need too many LLM calls. It covers the whole period that the machine-learning models have not seen.</p>')
     for coin, res in d["coins"].items():
         rows = [[n, f'{s["return_pct"]:+.2f}%', f'{s["max_drawdown_pct"]:.2f}%', s["trades"], "-" if s["win_rate_pct"] is None else f'{s["win_rate_pct"]:g}%', f'{s["avg_invested_pct"]}%']
@@ -72,7 +79,7 @@ def backtest_section(path):
         if res["ai_ml_answers"]:
             note += " AI + ML answers: " + ", ".join(f"{k} {v}" for k, v in res["ai_ml_answers"].items()) + "."
         if res["unfinished"]:
-            note += f" Not finished, so left out: {', '.join(res['unfinished'])} (Groq's free plan allows 100 calls per day)."
+            note += f" Not finished, so left out: {', '.join(res['unfinished'])}."
         out.append(f'<p class="note">{e(note)} Buy and hold 100% is left off the chart because its scale would flatten the other lines.</p>')
     return "".join(out)
 
@@ -102,7 +109,7 @@ def scenario_section():
     if not d:
         return MISSING
     hits = sum(x["match"] for x in d["llm"])
-    return (f'<p>The market inputs below are invented for testing. The answers are the model\'s own. It matched the expected '
+    return (f'<p>The market inputs below are invented for testing. The answers are real answers from {e(d["model"].split(":", 1)[1])}. It matched the expected '
             f'action in {hits} of {len(d["llm"])} cases.</p>'
             + table(["Situation", "Expected", "AI answered", "Confidence", "Result"],
                     [[x["name"], x["expected"], x["action"], f'{x["confidence"]:g}', "Match" if x["match"] else "Mismatch"]
@@ -178,13 +185,13 @@ def main():
 <ol><li>Python fetches BTC, ETH and SOL prices from Binance's public data, and headlines from CoinDesk and Cointelegraph.</li>
 <li>Python calculates the indicators: moving averages, RSI and % change.</li>
 <li>For BTC and ETH, three machine-learning models estimate the chance of a move up or down in the next 24 hours.</li>
-<li>The LLM ({e(MODEL.split(":", 1)[1])} on Groq) rates the news, then returns BUY, SELL or HOLD as JSON with its reasons.</li>
+<li>The LLM ({e(MODEL.split(":", 1)[1])}) rates the news, then returns BUY, SELL or HOLD as JSON with its reasons.</li>
 <li>The code checks the answer: at most {MAX_PCT_PER_TRADE}% of the balance per buy and {MAX_COIN_PCT}% per coin, {MAX_TRADES_PER_DAY} buys per day, no new buy for {COOLDOWN_HOURS} hours after a stop-loss, and at least {MIN_CONFIDENCE} confidence. An invalid answer becomes HOLD. A position that falls {STOP_LOSS_PCT}% below its buy price is sold.</li>
 <li>In approval mode a person answers y or n in the terminal. In auto mode the paper trade goes through by itself. Every decision is logged.</li></ol>
 <h2>Live paper trading</h2>{live_section()}
 <h2>Machine-learning models</h2>{ml_section()}
 <h2>Test scenarios</h2>{scenario_section()}
-<h2>Backtest with the AI</h2>{backtest_section(BACKTEST_FILE)}
+<h2>Backtest with the AI</h2>{backtest_section(ai_backtest())}
 <h2>Longer backtest without the AI</h2>{backtest_section(LONG_BACKTEST_FILE)}
 <h2>Limitations</h2><ul>
 <li>The backtests cover short periods, so they cannot show that a strategy will work in the future.</li>
@@ -193,14 +200,14 @@ def main():
 <li>CoinDesk's feed was rate limited during the live runs, so they used Cointelegraph headlines only.</li>
 <li>In live use the stop-loss is checked every 5 minutes, but only while the monitor is running on my computer. It is a trigger, not a guaranteed maximum loss. The AI's own stop-loss suggestion is logged but not used.</li>
 <li>SELL always closes the whole position. SOL has no machine-learning prediction, because the models only learned from BTC and ETH.</li>
-<li>The live runs and scenarios shown here were made before the machine-learning models and the newer risk rules (limit per coin, wait after a stop-loss) were added.</li>
+<li>The first six live decisions used gpt-oss-120b on Groq, before the machine-learning models and the newer risk rules were added. Groq's free limit of 100 calls per day was too low for the backtest, so later runs use {e(MODEL.split(":", 1)[1])} from OpenAI.</li>
 <li>Slippage is a fixed estimate. The confidence number is the model's own estimate, not a measured probability.</li></ul>
 <h2>AI use</h2><p>Claude (an AI assistant) helped with the proposal and the prototype notebook, and wrote most of the final code and this page. The numbers above come from real runs of the code.</p>
 <p class="note">A student project. Not financial advice.</p>
 </main><script>{JS}</script></body></html>"""
     (DOCS / "index.html").write_text(page)
     print(f"Built {DOCS / 'index.html'} ({len(page) // 1024} KB)")
-    for name, f in (("live log", LOG_FILE), ("scenarios", SCENARIO_FILE), ("backtest", BACKTEST_FILE), ("longer backtest", LONG_BACKTEST_FILE)):
+    for name, f in (("live log", LOG_FILE), ("scenarios", SCENARIO_FILE), ("backtest", ai_backtest()), ("longer backtest", LONG_BACKTEST_FILE)):
         print(f"  {name}: {'included' if f.exists() else 'MISSING, shown as not run yet'}")
 
 
