@@ -38,7 +38,7 @@ def ml_predictions():
         return {}
 
 
-def analyse(coin, news, ml, position, enhanced=False, trend_filter=False):
+def analyse(coin, news, ml, position, enhanced=False, trend_filter=True):
     """Return (indicators, sentiment, recommendation, number of headlines, ML prediction) for one coin."""
     bars = get_candles(COINS[coin], limit=trend.HISTORY if trend_filter else 200)
     ind, heads = indicators(bars.tail(200)), headlines_for(coin, news)
@@ -97,7 +97,7 @@ def ask():
         return False
 
 
-def run_coin(coin, mode, news, ml, enhanced=False, trend_filter=False):
+def run_coin(coin, mode, news, ml, enhanced=False, trend_filter=True):
     prices, ledger = live_prices(), PaperLedger.load(LEDGER_FILE)
     position = ledger.position(coin, prices)
     analysis = ind, sent, rec, n, ml = analyse(coin, news, ml, position, enhanced, trend_filter)
@@ -120,12 +120,13 @@ def run_coin(coin, mode, news, ml, enhanced=False, trend_filter=False):
     print(f"Decision: {decision} at {price} ({why})")
 
 
-def run_cycle(mode, enhanced=False, trend_filter=False):
+def run_cycle(mode, enhanced=False, trend_filter=True):
     for coin, price in check_stops(mode):      # first, before anything that can fail
         print(f"STOP-LOSS: sold {coin} at {price}")
     news = [] if EVENTS == "cpi" else get_news()
     if news:
         save_headlines(news)
+    print("Paper BUY trend filter:", "on" if trend_filter else "off (Benchmark 1)")
     ml_all = ml_predictions()
     print(f"Mode: {mode} | " + ("US CPI reports, no news" if EVENTS == "cpi" else f"{len(news)} headlines"))
     for coin in COINS:
@@ -137,13 +138,18 @@ def run_cycle(mode, enhanced=False, trend_filter=False):
     print(f"\nEquity now: {ledger.equity(prices):.2f} USDT | cash {ledger.cash:.2f} | log: {LOG_FILE.name}")
 
 
-if __name__ == "__main__":
+def parse_args(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--auto", action="store_true")
     p.add_argument("--reset", action="store_true")
     p.add_argument("--research", action="store_true", help="add market analysis, reflection and confidence sizing")
-    p.add_argument("--trend-filter", action="store_true", help="require an upward ML forecast and a rising 50-day trend for buys")
-    a = p.parse_args()
+    p.add_argument("--trend-filter", action=argparse.BooleanOptionalAction, default=True,
+                   help="require an upward ML forecast and a rising 50-day trend for buys (default on)")
+    return p.parse_args(argv)
+
+
+if __name__ == "__main__":
+    a = parse_args()
     llm.require_key()
     if a.reset:
         reset()

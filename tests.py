@@ -499,18 +499,25 @@ def test_trend_buy_guard_and_expiry():
     assert ledger.risk_check(rec(action="SELL", trend_filter="blocked"), P, now)[0]
 
 
+def test_trend_cli_defaults():
+    for flags in ([], ["--auto"], ["--research"], ["--auto", "--research"]):
+        assert run_cycle.parse_args(flags).trend_filter
+        assert not run_cycle.parse_args(flags + ["--no-trend-filter"]).trend_filter
+    assert run_cycle.parse_args(["--trend-filter"]).trend_filter
+
+
 def test_trend_filter_cycle():
     from unittest.mock import patch
     from trading.trend import HISTORY
     with patch.object(run_cycle, "get_candles", return_value=frame(np.arange(1, HISTORY+1))) as fetch, \
             patch.object(run_cycle, "EVENTS", "news"), patch.object(llm, "recommend", return_value=(full_rec(), "")):
-        analysis = run_cycle.analyse("BTC", [], None, {}, trend_filter=True)
+        analysis = run_cycle.analyse("BTC", [], None, {})
         assert fetch.call_args.kwargs["limit"] == HISTORY
         with Files(P) as f:
             why, decision, _ = run_cycle.settle("auto", "BTC", analysis, True)
             assert decision == "skipped" and "missing ML" in why
             assert pd.read_csv(f.log).iloc[0]["trend_filter"] == "missing ML forecast"
-        assert "trend_filter" not in run_cycle.analyse("BTC", [], None, {})[2]
+        assert "trend_filter" not in run_cycle.analyse("BTC", [], None, {}, trend_filter=False)[2]
 
 
 if __name__ == "__main__":

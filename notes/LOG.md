@@ -163,3 +163,7 @@ From July through November 2026 the trend gate on the saved ML ensemble changed 
 ### 2026-12-21 — Optional paper trend filter after Benchmark 1
 
 Added `--trend-filter` on top of `benchmark-1` (cd829f6). Requires a clear upward ensemble vote and a close above a rising 50-day average for paper buys. The paper cycle uses the existing rounded ML probabilities. Missing forecasts, including SOL, block entry. The check expires at the next four-hour boundary. Existing sells, stops and default commands are unchanged. Only software checks were run for this integration.
+
+### 2026-12-21 — Paper trading default
+
+Enabled the trend filter by default for approval, auto and research paper cycles. Use `--no-trend-filter` for the original entry behavior. Tag `benchmark-1` remains at cd829f6. SOL purchases are blocked while no SOL forecast exists. No model calls, ledger resets, new trading experiments or scheduled runs.

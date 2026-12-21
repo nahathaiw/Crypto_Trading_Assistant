@@ -25,9 +25,9 @@ python backtest.py BTC ETH --no-ai --days 172   # longer, without the LLM
 python build_site.py               # rebuild docs/index.html
 ```
 
-## Benchmark 1 and optional trend filter
+## Benchmark 1 and the paper trading trend filter
 
-Git tag `benchmark-1` preserves the assistant before the entry filter. Existing commands retain their behavior. Run `python run_cycle.py --trend-filter` to enable the extra BUY check in approval mode. It also works with `--research` and `--auto` in paper trading.
+Git tag `benchmark-1` preserves the assistant before the entry filter. The filter is on by default for approval, `--auto` and `--research` paper runs. Use `python run_cycle.py --no-trend-filter` for Benchmark 1 entry behavior on a single run. Both modes share the existing ledger.
 
 The LLM must recommend BUY and the ensemble's average up probability must exceed both other classes. The last closed four-hour price must exceed the 50-day average, and that average must exceed its value a week earlier. The check requires 342 consecutive closed candles. Missing predictions (including SOL), ties, invalid history and expired approvals block buys. The decision journal records the reason. Sells and stops retain their existing rules.
 
