@@ -1,10 +1,13 @@
 """Backtest the LLM trader against simple baselines on recent real Binance candles.
 
-python backtest.py BTC ETH [--days 60] [--no-ai]
+python backtest.py BTC ETH [--days 60] [--no-ai] [--end "2026-12-21 04:00"]
 
 - One decision per day, made on closed candles, executed at the NEXT candle's open.
 - AI, MA crossover and random follow the same rules: max 10% per buy, SELL closes the position,
   5% stop-loss checked on every candle, 0.1% fee and 0.05% slippage.
+- "AI + ML" is the same LLM, but it also sees the three ML predictions and its position.
+- "ML only" has no LLM: buy when the models' average says up, sell when it says down.
+- The ML models were trained and tuned only on data from before July 2026.
 - No old headlines are available, so the AI gets "neutral" news. This tests it on price data only.
 """
 import argparse
@@ -13,8 +16,12 @@ import json
 import random
 from datetime import datetime, timezone
 
+import pandas as pd
+
 import llm
+import predict
 from config import CACHE_FILE, BACKTEST_FILE, COINS, DATA, FEE, INTERVAL, MAX_PCT_PER_TRADE, MODEL, SLIPPAGE, START_CASH
+from features import ML_COINS, load_history
 from ledger import PaperLedger
 from market import get_candles, indicators
 
@@ -68,12 +75,31 @@ def stats(curve, trades, invested, win_rate=None):
             "trades": trades, "win_rate_pct": win_rate, "avg_invested_pct": round(invested, 1), "curve": [round(v, 2) for v in curve]}
 
 
-def ai_decider(coin, df, cache, counts):
+def ml_predictions(coin, df, start):
+    """{4h candle time: prediction}. A 4h candle opening at 04:00 closes with the hourly candle that opens at 07:00."""
+    times = df["time"].iloc[start::STEP]
+    blocks = predict.predict_at(load_history(), coin, [t + pd.Timedelta(hours=3) for t in times])
+    return dict(zip(times, blocks.values()))
+
+
+def ml_decider(coin, df, ml):
     def decide(i, led):
-        prompt = llm.trader_prompt(coin, indicators(df.iloc[i - WINDOW + 1:i + 1]), NO_NEWS)
-        key = hashlib.sha256((MODEL + llm.TRADER_SYSTEM + prompt).encode()).hexdigest()
+        block, held = ml[df["time"].iloc[i]], led.qty[coin] > 0
+        avg = predict.average(block) if block else {"sideways": 1}
+        side = max(avg, key=avg.get)
+        return signal(coin, "BUY" if side == "up" and not held else "SELL" if side == "down" and held else "HOLD")
+    return decide
+
+
+def ai_decider(coin, df, cache, counts, ml=None):
+    system = llm.TRADER_SYSTEM if ml is None else llm.TRADER_SYSTEM_ML
+
+    def decide(i, led):
+        extra = () if ml is None else (ml[df["time"].iloc[i]], led.position(coin, {coin: df["close"].iloc[i]}))
+        prompt = llm.trader_prompt(coin, indicators(df.iloc[i - WINDOW + 1:i + 1]), NO_NEWS, *extra)
+        key = hashlib.sha256((MODEL + system + prompt).encode()).hexdigest()
         if key not in cache:
-            cache[key] = llm.reply(llm.TRADER_SYSTEM, prompt)
+            cache[key] = llm.reply(system, prompt)
             CACHE_FILE.write_text(json.dumps(cache))
         rec = llm.validate(coin, cache[key])
         label = rec["action"] if rec["valid"] else "INVALID"
@@ -109,16 +135,30 @@ def random_result(coin, df, start):
     return s
 
 
-def backtest(coin, days, use_ai, cache):
+def backtest(coin, days, use_ai, cache, end):
     test = days * STEP
-    df = get_candles(COINS[coin], limit=min(test + WINDOW + 1, 999))
+    df = get_candles(COINS[coin], limit=min(test + WINDOW + 1, 999), end=end)
     start = len(df) - test - 1
     if start < WINDOW - 1:
         raise SystemExit(f"Not enough candles for {days} days")
-    out, counts = {}, {}
+    out, counts, counts_ml = {}, {}, {}
+    ml = ml_predictions(coin, df, start) if coin in ML_COINS else None
+    if ml:
+        print(f"{coin}: ML predictions for {sum(b is not None for b in ml.values())} of {len(ml)} days")
     print(f"\n=== {coin}: {df['time'].iloc[start]:%Y-%m-%d} to {df['time'].iloc[-1]:%Y-%m-%d}")
-    if use_ai:
-        out["AI trader"] = stats(*simulate(coin, df, start, ai_decider(coin, df, cache, counts)))
+    unfinished = []
+    for name, c, m in [("AI trader", counts, None), ("AI + ML", counts_ml, ml)] if use_ai else []:
+        if name == "AI + ML" and not ml:
+            continue
+        print(f"  --- {name}")
+        try:
+            out[name] = stats(*simulate(coin, df, start, ai_decider(coin, df, cache, c, m)))
+        except llm.LLMError as e:
+            print(f"  {name} left out, LLM stopped answering after {sum(c.values())} days: {e}")
+            unfinished.append(name)
+            c.clear()
+    if ml:
+        out["ML only"] = stats(*simulate(coin, df, start, ml_decider(coin, df, ml)))
     out[f"Buy and hold {MAX_PCT_PER_TRADE}%"] = stats(buy_and_hold(df, start, MAX_PCT_PER_TRADE), 1, MAX_PCT_PER_TRADE)
     out["MA crossover"] = stats(*simulate(coin, df, start, ma_decider(coin, df)))
     out["Random (average)"] = random_result(coin, df, start)
@@ -128,8 +168,8 @@ def backtest(coin, days, use_ai, cache):
         print(f"{name:20}{s['return_pct']:>10}{s['max_drawdown_pct']:>10}{s['trades']:>8}{'-' if s['win_rate_pct'] is None else s['win_rate_pct']:>8}{s['avg_invested_pct']:>12}")
     print("Random 5%-95% range:", out["Random (average)"]["range_5_95"])
     if use_ai:
-        print("AI answers:", counts)
-    return {"times": [t.isoformat() for t in df["time"].iloc[start:]], "strategies": out, "ai_answers": counts}
+        print("AI answers:", counts, "| AI + ML answers:", counts_ml)
+    return {"times": [t.isoformat() for t in df["time"].iloc[start:]], "strategies": out, "ai_answers": counts, "ai_ml_answers": counts_ml, "unfinished": unfinished}
 
 
 def main():
@@ -137,6 +177,7 @@ def main():
     p.add_argument("coins", nargs="*", default=["BTC", "ETH"])
     p.add_argument("--days", type=int, default=60)
     p.add_argument("--no-ai", action="store_true")
+    p.add_argument("--end", type=lambda s: pd.Timestamp(s, tz="UTC"), help="open time of the last 4h candle to use (UTC)")
     a = p.parse_args()
     coins = [c.upper() for c in a.coins]
     if any(c not in COINS for c in coins):
@@ -145,10 +186,9 @@ def main():
         llm.require_key()
     DATA.mkdir(exist_ok=True)
     cache = json.loads(CACHE_FILE.read_text()) if CACHE_FILE.exists() else {}
-    try:
-        results = {c: backtest(c, a.days, not a.no_ai, cache) for c in coins}
-    except llm.LLMError as e:
-        raise SystemExit(f"\nStopped, no results saved: {e}\nAnswers so far are cached; run the same command to continue.")
+    results = {c: backtest(c, a.days, not a.no_ai, cache, a.end) for c in coins}
+    if any(r["unfinished"] for r in results.values()):
+        print("\nSome strategies are unfinished. LLM answers are saved: run again with the same --end to continue.")
     BACKTEST_FILE.write_text(json.dumps({"time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                                          "model": None if a.no_ai else MODEL, "days": a.days,
                                          "interval": INTERVAL, "coins": results}))

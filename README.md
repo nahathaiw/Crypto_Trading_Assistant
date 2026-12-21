@@ -11,6 +11,9 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 export GROQ_API_KEY=...            # free key from console.groq.com; never commit it
 
+python download_history.py         # price history for training
+python train_ml.py && python train_lstm.py && python evaluate_ml.py   # optional, models/ is included
+
 python tests.py                    # offline tests, no key needed
 python run_cycle.py --reset        # approval mode: asks y/n before a trade
 python run_cycle.py --auto         # auto mode
@@ -30,6 +33,8 @@ python build_site.py               # rebuild docs/index.html
 | `run_cycle.py` | One live cycle |
 | `scenarios.py`, `backtest.py`, `tests.py` | Evaluation |
 | `download_history.py` | Downloads hourly price history |
+| `features.py`, `train_ml.py`, `train_lstm.py`, `lstm_model.py` | ML inputs and training |
+| `predict.py`, `evaluate_ml.py` | ML predictions and their test score |
 | `build_site.py` | Builds the website from `data/` |
 
 ## AI use

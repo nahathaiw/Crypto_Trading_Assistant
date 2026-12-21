@@ -16,6 +16,10 @@ class PaperLedger:
     def equity(self, prices):
         return self.cash + sum(q * prices[c] for c, q in self.qty.items())
 
+    def position(self, coin, prices):
+        pct = 100 * self.qty[coin] * prices[coin] / self.equity(prices)
+        return {"holding": self.qty[coin] > 0, "exposure_pct": round(pct, 1)}
+
     def trades_on(self, day):
         return sum(1 for t in self.trades if t["why"] != "stop-loss" and datetime.fromisoformat(t["time"]).date() == day)
 

@@ -1,0 +1,10 @@
+Train 128,228 rows to 2025-06-29 | validation 17,472 rows to 2026-06-29
+Train classes: {'down': '32%', 'sideways': '33%', 'up': '35%'}
+Random Forest leaf 100: validation log loss 1.0761, accuracy 40.5%
+Random Forest leaf 400: validation log loss 1.0759, accuracy 40.6%
+XGBoost: stopped at 106 trees, validation log loss 1.0757, accuracy 40.8%
+XGBoost top features: atr14 0.23, volatility_24h 0.12, dist_sma20 0.10, ret_24h 0.06, ret_12h 0.06
+
+real	0m13.663s
+user	1m37.383s
+sys	0m0.275s

@@ -4,10 +4,10 @@ import html
 import json
 import shutil
 
-from config import (BACKTEST_FILE, DOCS, FEE, LEDGER_FILE, LOG_FILE, MAX_PCT_PER_TRADE, MAX_TRADES_PER_DAY,
+from config import (BACKTEST_FILE, DATA, DOCS, FEE, LEDGER_FILE, LOG_FILE, MAX_PCT_PER_TRADE, MAX_TRADES_PER_DAY,
                     MIN_CONFIDENCE, MODEL, ROOT, SCENARIO_FILE, SLIPPAGE, START_CASH, STOP_LOSS_PCT)
 
-SERIES = ["AI trader", f"Buy and hold {MAX_PCT_PER_TRADE}%", "MA crossover", "Random (average)"]
+SERIES = ["AI trader", f"Buy and hold {MAX_PCT_PER_TRADE}%", "MA crossover", "Random (average)", "AI + ML", "ML only"]
 W, H, L, R, T, B = 760, 300, 62, 12, 12, 30
 e = lambda x: html.escape(str(x))
 MISSING = '<p class="note">Not run yet.</p>'
@@ -69,8 +69,32 @@ def backtest_section():
         note = f"Random is the average of 200 runs; 90% of them ended between {lo:+.2f}% and {hi:+.2f}%."
         if res["ai_answers"]:
             note += " AI answers: " + ", ".join(f"{k} {v}" for k, v in res["ai_answers"].items()) + "."
+        if res["ai_ml_answers"]:
+            note += " AI + ML answers: " + ", ".join(f"{k} {v}" for k, v in res["ai_ml_answers"].items()) + "."
+        if res["unfinished"]:
+            note += f" Not finished, so left out: {', '.join(res['unfinished'])} (Groq's free plan allows 100 calls per day)."
         out.append(f'<p class="note">{e(note)} Buy and hold 100% is left off the chart because its scale would flatten the other lines.</p>')
     return "".join(out)
+
+
+def ml_section():
+    d = load(DATA / "ml_results.json")
+    if not d:
+        return MISSING
+    label = {"always_up": "Always say up (most common in training)", "always_sideways": "Always say sideways", "random_forest": "Random Forest",
+             "xgboost": "XGBoost", "lstm": "LSTM", "average_of_3": "Average of the three"}
+    pct = lambda v: "-" if v is None else f"{v:.1%}"
+    m, best = d["models"], d["models"]["average_of_3"]
+    return (f'<p>Three models learned from hourly BTC and ETH prices from 2017 to June 2025. They predict whether the price will be up more than '
+            f'{d["threshold"]:.0%}, down more than {d["threshold"]:.0%}, or in between {d["horizon_h"]} hours later. This is their score from {d["start"]} to '
+            f'{d["end"]}, a period not used for training or tuning.</p>'
+            + table(["Model", "Accuracy", "Balanced accuracy", "Direction right"],
+                    [[label[n], pct(r["accuracy"]), pct(r["balanced_accuracy"]), pct(r["direction_hit"])] for n, r in m.items()], (1, 2, 3))
+            + f'<p>The skill is small. The average of the three was right {pct(best["accuracy"])} of the time, and always saying "sideways" was right '
+              f'{pct(m["always_sideways"]["accuracy"])}. When it called a direction and the price did move more than {d["threshold"]:.0%}, it was right '
+              f'{pct(best["direction_hit"])} of the time, where a coin flip gives about 50%.</p>'
+              f'<p class="note">Balanced accuracy of guessing is 33.3%. The hourly rows overlap, so this is closer to {d["days"]} independent days per coin '
+              f'than {d["rows"]:,} samples.</p>')
 
 
 def scenario_section():
@@ -109,8 +133,8 @@ def live_section():
 
 
 CSS = """
-:root{color-scheme:light dark;--bg:#fff;--ink:#191919;--dim:#666;--line:#e2e2e2;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600}
-@media(prefers-color-scheme:dark){:root{--bg:#191919;--ink:#efefef;--dim:#9c9c9c;--line:#383838;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05}}
+:root{color-scheme:light dark;--bg:#fff;--ink:#191919;--dim:#666;--line:#e2e2e2;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17}
+@media(prefers-color-scheme:dark){:root{--bg:#191919;--ink:#efefef;--dim:#9c9c9c;--line:#383838;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,sans-serif}
 main{max-width:820px;margin:auto;padding:56px 20px 80px}h1{font-size:2.3rem;line-height:1.15;margin:0 0 12px}
 h2{margin:56px 0 8px;font-size:1.5rem}h3{margin:28px 0 8px;font-size:1.1rem}.lead{font-size:1.15rem;color:var(--dim)}
@@ -119,9 +143,9 @@ a{color:var(--s1)}.links a{margin-right:20px;font-weight:600}.note{color:var(--d
 th{color:var(--dim);font-weight:500}.num{text-align:right;font-variant-numeric:tabular-nums}
 figure{margin:12px 0}figcaption{font-weight:600}.legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:.85rem;margin:6px 0}
 .legend i,.tip i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
-.b1{background:var(--s1)}.b2{background:var(--s2)}.b3{background:var(--s3)}.b4{background:var(--s4)}
+.b1{background:var(--s1)}.b2{background:var(--s2)}.b3{background:var(--s3)}.b4{background:var(--s4)}.b5{background:var(--s5)}.b6{background:var(--s6)}
 .plot{position:relative}svg{width:100%;height:auto;display:block}svg text{fill:var(--dim);font-size:12px}.grid{stroke:var(--line)}
-path{fill:none;stroke-width:2;stroke-linejoin:round}.s1{stroke:var(--s1)}.s2{stroke:var(--s2)}.s3{stroke:var(--s3)}.s4{stroke:var(--s4)}
+path{fill:none;stroke-width:2;stroke-linejoin:round}.s1{stroke:var(--s1)}.s2{stroke:var(--s2)}.s3{stroke:var(--s3)}.s4{stroke:var(--s4)}.s5{stroke:var(--s5)}.s6{stroke:var(--s6)}
 .cross{stroke:var(--dim)}.tip{position:absolute;top:8px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:.8rem;pointer-events:none;white-space:nowrap}
 [hidden]{display:none}
 """
@@ -153,10 +177,12 @@ def main():
 <h2>How it works</h2>
 <ol><li>Python fetches BTC, ETH and SOL prices from Binance's public data, and headlines from CoinDesk and Cointelegraph.</li>
 <li>Python calculates the indicators: moving averages, RSI and % change.</li>
+<li>For BTC and ETH, three machine-learning models estimate the chance of a move up or down in the next 24 hours.</li>
 <li>The LLM ({e(MODEL.split(":", 1)[1])} on Groq) rates the news, then returns BUY, SELL or HOLD as JSON with its reasons.</li>
 <li>The code checks the answer: at most {MAX_PCT_PER_TRADE}% of the balance per buy, {MAX_TRADES_PER_DAY} trades per day, and at least {MIN_CONFIDENCE} confidence. An invalid answer becomes HOLD. A position that falls {STOP_LOSS_PCT}% below its buy price is sold.</li>
 <li>In approval mode a person answers y or n in the terminal. In auto mode the paper trade goes through by itself. Every decision is logged.</li></ol>
 <h2>Live paper trading</h2>{live_section()}
+<h2>Machine-learning models</h2>{ml_section()}
 <h2>Test scenarios</h2>{scenario_section()}
 <h2>Backtest</h2>{backtest_section()}
 <h2>Limitations</h2><ul>
@@ -165,7 +191,8 @@ def main():
 <li>The live run was a short demo, not the week planned in the proposal, so approval and auto mode were not compared over time.</li>
 <li>CoinDesk's feed was rate limited during the live runs, so they used Cointelegraph headlines only.</li>
 <li>In live use the stop-loss is only checked when a cycle runs. The AI's own stop-loss suggestion is logged but not used.</li>
-<li>SELL always closes the whole position. The AI is not told which coins it holds.</li>
+<li>SELL always closes the whole position. SOL has no machine-learning prediction, because the models only learned from BTC and ETH.</li>
+<li>The live runs and scenarios shown here were made before the machine-learning models were added to the prompt.</li>
 <li>Slippage is a fixed estimate. The confidence number is the model's own estimate, not a measured probability.</li></ul>
 <h2>AI use</h2><p>Claude (an AI assistant) helped with the proposal and the prototype notebook, and wrote most of the final code and this page. The numbers above come from real runs of the code.</p>
 <p class="note">A student project. Not financial advice.</p>

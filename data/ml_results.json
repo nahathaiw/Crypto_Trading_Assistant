@@ -1,0 +1,58 @@
+{
+  "time": "2026-12-21T11:40:02+00:00",
+  "start": "2026-07-01",
+  "end": "2026-12-20",
+  "rows": 8278,
+  "days": 172,
+  "horizon_h": 24,
+  "threshold": 0.01,
+  "actual": {
+    "down": 0.2962,
+    "sideways": 0.4385,
+    "up": 0.2653
+  },
+  "models": {
+    "always_up": {
+      "accuracy": 0.2653,
+      "balanced_accuracy": 0.3333,
+      "log_loss": 1.1043,
+      "direction_hit": null,
+      "calls": 8278
+    },
+    "always_sideways": {
+      "accuracy": 0.4385,
+      "balanced_accuracy": 0.3333,
+      "log_loss": null,
+      "direction_hit": null,
+      "calls": 0
+    },
+    "random_forest": {
+      "accuracy": 0.4539,
+      "balanced_accuracy": 0.3925,
+      "log_loss": 1.0484,
+      "direction_hit": 0.4828,
+      "calls": 2542
+    },
+    "xgboost": {
+      "accuracy": 0.4622,
+      "balanced_accuracy": 0.4021,
+      "log_loss": 1.0486,
+      "direction_hit": 0.5187,
+      "calls": 2518
+    },
+    "lstm": {
+      "accuracy": 0.453,
+      "balanced_accuracy": 0.3988,
+      "log_loss": 1.0499,
+      "direction_hit": 0.5277,
+      "calls": 2830
+    },
+    "average_of_3": {
+      "accuracy": 0.465,
+      "balanced_accuracy": 0.4042,
+      "log_loss": 1.0456,
+      "direction_hit": 0.5271,
+      "calls": 2481
+    }
+  }
+}

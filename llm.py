@@ -27,6 +27,16 @@ Reply with ONLY this JSON, no other text:
  "confidence": 0-100, "stop_loss_pct": number,
  "reasons": ["short reason 1", "short reason 2", "short reason 3"]}"""
 
+# Same trader, but it also sees the ML predictions and the current position.
+TRADER_SYSTEM_ML = TRADER_SYSTEM.replace("""(moving averages, RSI, % change) and a news sentiment summary.
+""", """(moving averages, RSI, % change), a news sentiment summary, the current position,
+and, when available, predictions from three machine-learning models.
+""").replace("""- Never suggest leverage.""", """- ml_prediction gives each model's probability that the price moves more than +1% (up),
+  less than -1% (down) or in between (sideways) over the next 24 hours. The models are weak:
+  about 40% accuracy on past data, where guessing gives 33%. Treat them as one signal among others.
+- SELL only makes sense if the coin is held. SELL closes the whole position.
+- Never suggest leverage.""")
+
 _client = None
 
 
@@ -51,7 +61,7 @@ def reply(system, prompt, temperature=0.2, tries=4):
             return r.choices[0].message.content or ""
         except Exception as e:
             text = f"{type(e).__name__}: {e}"
-            if "401" in text or "invalid_api_key" in text or attempt == tries - 1:
+            if "401" in text or "invalid_api_key" in text or "per day" in text or attempt == tries - 1:
                 raise LLMError(text[:300]) from e
             wait = 10 * 2 ** attempt
             print(f"  LLM call failed ({type(e).__name__}), retrying in {wait}s")
@@ -103,10 +113,15 @@ def validate(coin, raw):
             "valid": True}
 
 
-def trader_prompt(coin, ind, sent):
-    return json.dumps({"coin": coin, "indicators": ind, "news": sent})
+def trader_prompt(coin, ind, sent, ml=None, portfolio=None):
+    data = {"coin": coin, "indicators": ind, "news": sent}
+    if portfolio is not None:
+        data |= {"ml_prediction": ml or "not available for this coin", "portfolio": portfolio}
+    return json.dumps(data)
 
 
-def recommend(coin, ind, sent):
-    raw = reply(TRADER_SYSTEM, trader_prompt(coin, ind, sent))
+def recommend(coin, ind, sent, ml=None, portfolio=None):
+    """With a portfolio, use the ML version of the prompt."""
+    system = TRADER_SYSTEM if portfolio is None else TRADER_SYSTEM_ML
+    raw = reply(system, trader_prompt(coin, ind, sent, ml, portfolio))
     return validate(coin, raw), raw

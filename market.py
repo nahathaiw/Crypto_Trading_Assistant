@@ -8,10 +8,12 @@ import requests
 from config import COINS, DATA_API, FEEDS, INTERVAL, KEYWORDS
 
 
-def get_candles(symbol, interval=INTERVAL, limit=200):
-    """Return only CLOSED candles: Binance also sends the one still in progress."""
+def get_candles(symbol, interval=INTERVAL, limit=200, end=None):
+    """Return only CLOSED candles: Binance also sends the one still in progress.
+    With end, return the candles that opened at or before that time."""
     r = requests.get(f"{DATA_API}/klines", timeout=15,
-                     params={"symbol": symbol, "interval": interval, "limit": min(limit + 1, 1000)})
+                     params={"symbol": symbol, "interval": interval, "limit": min(limit + 1, 1000),
+                             **({"endTime": int(end.timestamp() * 1000)} if end is not None else {})})
     r.raise_for_status()
     cols = ["open_time", "open", "high", "low", "close", "volume", "close_time", "qv", "n", "tb", "tq", "ig"]
     df = pd.DataFrame(r.json(), columns=cols)

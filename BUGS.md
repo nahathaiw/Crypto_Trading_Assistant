@@ -18,3 +18,5 @@ Found during the real runs (2026-12-21).
 | 7 | The CoinDesk feed failed in both live runs | HTTP 429: CoinDesk was rate limiting us | Not fixed. The run warned and used Cointelegraph only |
 | 8 | One of six live answers (ETH, auto run) was not valid JSON | Unknown: the raw text was not saved | The HOLD fallback worked. Invalid answers are now printed |
 | 9 | The AI's reasons could look wrong next to the printed price | It analyses the last closed candle (SOL 59.18), while the screen showed the live price (57.89) | Both prices are now printed |
+| 10 | The backtest stopped part-way through ETH | Groq's free plan allows 100 calls per day for this model | Answers are saved, and unfinished strategies are left out and named |
+| 11 | The first ML baseline made the models look too good | It always said "up" (26.5% right), but "sideways" was more common in the test period | Added an "always sideways" baseline (43.9%) |

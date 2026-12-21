@@ -1,0 +1,13 @@
+LSTM: 41,962 training windows, 17,472 validation windows
+  epoch 1: validation log loss 1.0778, accuracy 40.6%
+  epoch 2: validation log loss 1.0785, accuracy 40.4%
+  epoch 3: validation log loss 1.0758, accuracy 40.3%
+  epoch 4: validation log loss 1.0753, accuracy 40.5%
+  epoch 5: validation log loss 1.0807, accuracy 40.6%
+  epoch 6: validation log loss 1.0771, accuracy 40.6%
+  epoch 7: validation log loss 1.0853, accuracy 40.9%
+Kept the epoch with validation log loss 1.0753
+
+real	0m12.623s
+user	1m18.210s
+sys	0m1.156s

@@ -4,10 +4,12 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 import backtest
 import llm
+from features import build_features, hourly, make_labels, split_mask
 from config import FEE, SLIPPAGE, START_CASH
 from ledger import PaperLedger
 from market import headlines_for, indicators, rsi
@@ -128,6 +130,44 @@ def test_backtest_ma_ignores_the_future():
 
 def test_drawdown():
     assert backtest.max_drawdown([100, 120, 90, 110]) == -25
+
+
+def hours(n=600):
+    rng = np.random.default_rng(1)
+    c = 100 * np.exp(np.cumsum(rng.normal(0, .005, n)))
+    t = pd.date_range("2026-01-01", periods=n, freq="h", tz="UTC")
+    return hourly(pd.DataFrame({"time": t, "open": c, "high": c * 1.002, "low": c * .998, "close": c, "volume": rng.uniform(1, 2, n)}))
+
+
+def test_features_ignore_the_future():
+    a = hours()
+    b = a.copy()
+    b.iloc[401:] *= 3
+    fa, fb = (build_features(d, d, a.shift(3)).iloc[:401] for d in (a, b))
+    assert fa.iloc[-1].notna().all() and np.allclose(fa, fb, equal_nan=True)
+
+
+def test_features_do_not_depend_on_price_level():
+    a = hours()
+    b = a.copy()
+    b[["open", "high", "low", "close"]] *= 1000
+    assert np.allclose(build_features(a, a, a.shift(3)).iloc[-1], build_features(b, b, a.shift(3)).iloc[-1])
+
+
+def test_labels():
+    d = hours(60)
+    d["close"] = 100.0
+    d.iloc[34, d.columns.get_loc("close")] = 102.0
+    d.iloc[35, d.columns.get_loc("close")] = 98.0
+    y = make_labels(d)
+    assert y.iloc[10] == 2 and y.iloc[11] == 0 and y.iloc[12] == 1 and y.iloc[-24:].isna().all()
+
+
+def test_splits_do_not_overlap():
+    i = pd.date_range("2025-06-01", "2026-08-01", freq="h", tz="UTC")
+    parts = [i[split_mask(i, n)] for n in ("train", "val", "test")]
+    for a, b in zip(parts, parts[1:]):
+        assert b.min() - a.max() > pd.Timedelta(hours=24)
 
 
 if __name__ == "__main__":

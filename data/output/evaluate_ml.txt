@@ -1,0 +1,13 @@
+Test: 2026-07-01 to 2026-12-20, 8,278 hourly rows (BTC and ETH)
+Actual classes: {'down': '30%', 'sideways': '44%', 'up': '27%'}
+
+Model                   Accuracy  Balanced  Log loss  Up/down hit   Calls
+always_up                  26.5%     33.3%    1.1043            -    8278
+always_sideways            43.9%     33.3%         -            -       0
+random_forest              45.4%     39.2%    1.0484        48.3%    2542
+xgboost                    46.2%     40.2%    1.0486        51.9%    2518
+lstm                       45.3%     39.9%    1.0499        52.8%    2830
+average_of_3               46.5%     40.4%    1.0456        52.7%    2481
+
+Balanced accuracy of pure guessing is 33.3%. Lower log loss is better.
+Neighbouring hours overlap, so this is closer to 172 independent days per coin than 8,278 samples.

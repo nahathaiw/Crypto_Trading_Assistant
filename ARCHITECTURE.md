@@ -45,6 +45,8 @@ One run of `python run_cycle.py` does this:
               9. LOG: every decision goes to decision_log.csv
 ```
 
+**Machine learning (new).** Between steps 2 and 4, three models estimate the chance that BTC or ETH moves up or down more than 1% in the next 24 hours. The LLM sees these numbers, plus whether the coin is already held, as extra input to step 4. SOL gets no prediction, because the models only learned from BTC and ETH.
+
 Step 1 runs once per cycle. Steps 2 to 9 repeat for each coin.
 
 ## Who does what
@@ -52,6 +54,7 @@ Step 1 runs once per cycle. Steps 2 to 9 repeat for each coin.
 | Job | Done by | Why |
 |---|---|---|
 | Indicators | Python | Exact and repeatable |
+| 24-hour predictions | Random Forest, XGBoost, LSTM | Learned from 8 years of hourly prices |
 | Reading headlines | LLM | Good at language |
 | Suggesting a trade, with reasons | LLM | Combines numbers and news, explains in plain English |
 | Checking the answer, limits, stop-loss | Python | The LLM cannot change or talk its way around it |
@@ -80,6 +83,12 @@ llm.py                the two prompts, and answer validation   (steps 3, 4, 5)
 ledger.py             balance, risk rules, stop-loss, trades   (steps 1, 6, 8)
 run_cycle.py          runs the whole flow and writes the log   (all steps)
 
+features.py           ML inputs (15 ratios and % changes) and labels
+train_ml.py           trains Random Forest and XGBoost
+train_lstm.py         trains the LSTM (lstm_model.py holds the network)
+predict.py            loads the models and predicts, live or for the backtest
+evaluate_ml.py        scores the models on the test period
+
 tests.py              checks the code offline, without the LLM
 scenarios.py          gives the LLM invented situations with a known expected answer
 backtest.py           replays 60 past days against simple baselines
@@ -87,10 +96,30 @@ download_history.py   downloads hourly BTC and ETH prices since 2017
 
 build_site.py         turns the saved results into docs/index.html
 
+models/               the three trained models
 data/                 ledger, decision log and results
 docs/                 the website that GitHub Pages shows
 .groq_env             my Groq key; git ignores it
 ```
+
+## The machine-learning flow
+
+```
+download_history.py -> hourly BTC and ETH candles since 2017
+        -> features.py -> train_ml.py and train_lstm.py -> models/
+                                                             |
+              evaluate_ml.py (test score) <------------------+-----> predict.py -> LLM prompt
+```
+
+| Part | Period | Used for |
+|---|---|---|
+| Training | Aug 2017 to June 2025 | Learning |
+| Validation | July 2025 to June 2026 | Choosing settings, when to stop |
+| Test | From July 2026 | Final score only; contains the backtest |
+
+- Inputs only use past candles. Only the training label looks 24 hours ahead.
+- 24 hours are left out between the parts, so no label reaches into the next part.
+- `tests.py` checks both of these.
 
 ## The backtest flow
 
@@ -118,5 +147,5 @@ The website is a static page. It shows saved results and cannot trade or call th
 ## Known limits
 
 - The program runs only when I start it, so the stop-loss is only checked then.
-- The LLM is not told which coins are held.
-- `download_history.py` is not connected to the trading flow yet.
+- The models are only slightly better than guessing.
+- Groq's free plan allows 100 LLM calls per day for this model.

@@ -18,4 +18,8 @@ Times are Taipei time. Raw terminal output is in `data/output/`.
 - **19:31** Started the 60-day backtest for BTC and ETH (`backtest.py`). Results are added when it finishes.
 - **19:32** Downloaded all hourly BTC and ETH prices from Binance's public archive (`download_history.py`): 81,792 candles per coin, 2017-08-17 to 2026-12-21, 127 hours missing. Saved in `data/history/`, which is not pushed to GitHub.
 - **19:33** Wrote `ARCHITECTURE.md`.
-- **Idea, not built yet:** train a small machine-learning model on this data as an extra backtest baseline.
+- **19:34** Pushed the project to GitHub.
+- **19:39** Added three ML models (my idea: Random Forest, XGBoost, LSTM). Trained on prices up to June 2025, tested from July 2026. The average of the three was right 46.5% of the time, and always saying "sideways" 43.9%. Direction was right 52.7% of the time.
+- **19:39** Groq's limit of 100 calls per day stopped the backtest.
+- **19:40** Backtest, 2026-10-22 to 2026-12-21. BTC: AI trader -1.10%, ML only -2.41%, 10% buy and hold -4.42%, MA crossover -0.26%, random -3.85%. ETH: ML only -2.34%, 10% buy and hold -3.74%, MA crossover -1.72%, random -4.28%. The AI trader lost less than buy and hold mainly because it stayed almost fully in cash; none of its closed trades made money.
+- **Not finished:** AI trader on ETH, and AI + ML on both coins.
