@@ -4,8 +4,8 @@ import html
 import json
 import shutil
 
-from config import (BACKTEST_FILE, DATA, DOCS, FEE, LEDGER_FILE, LOG_FILE, MAX_PCT_PER_TRADE, MAX_TRADES_PER_DAY,
-                    MIN_CONFIDENCE, MODEL, ROOT, SCENARIO_FILE, SLIPPAGE, START_CASH, STOP_LOSS_PCT)
+from config import (BACKTEST_FILE, COOLDOWN_HOURS, DATA, DOCS, FEE, LEDGER_FILE, LOG_FILE, LONG_BACKTEST_FILE, MAX_COIN_PCT,
+                    MAX_PCT_PER_TRADE, MAX_TRADES_PER_DAY, MIN_CONFIDENCE, MODEL, ROOT, SCENARIO_FILE, SLIPPAGE, START_CASH, STOP_LOSS_PCT)
 
 SERIES = ["AI trader", f"Buy and hold {MAX_PCT_PER_TRADE}%", "MA crossover", "Random (average)", "AI + ML", "ML only"]
 W, H, L, R, T, B = 760, 300, 62, 12, 12, 30
@@ -51,15 +51,15 @@ def chart(coin, res):
             f'<script type="application/json">{data}</script></figure>')
 
 
-def backtest_section():
-    d = load(BACKTEST_FILE)
+def backtest_section(path):
+    d = load(path)
     if not d:
         return MISSING
     out = [f'<p>{d["days"]} days of real {e(d["interval"])} candles, one decision per day, filled at the next candle\'s open. '
            f'Every strategy starts with {START_CASH:,} USDT and pays the same {FEE * 100:g}% fee and {SLIPPAGE * 100:g}% slippage. The AI, crossover and random '
-           f'traders may put at most {MAX_PCT_PER_TRADE}% into each buy, and share a {STOP_LOSS_PCT}% stop-loss.</p>']
+           f'traders may put at most {MAX_PCT_PER_TRADE}% into each buy and {MAX_COIN_PCT}% into one coin. They share a {STOP_LOSS_PCT}% stop-loss, with no new buy for {COOLDOWN_HOURS} hours after it.</p>']
     if not d["model"]:
-        out.append('<p class="note">This run did not include the AI trader.</p>')
+        out.append('<p class="note">This run does not include the AI trader, because it would need too many LLM calls. It covers the whole period that the machine-learning models have not seen.</p>')
     for coin, res in d["coins"].items():
         rows = [[n, f'{s["return_pct"]:+.2f}%', f'{s["max_drawdown_pct"]:.2f}%', s["trades"], "-" if s["win_rate_pct"] is None else f'{s["win_rate_pct"]:g}%', f'{s["avg_invested_pct"]}%']
                 for n, s in res["strategies"].items()]
@@ -179,27 +179,28 @@ def main():
 <li>Python calculates the indicators: moving averages, RSI and % change.</li>
 <li>For BTC and ETH, three machine-learning models estimate the chance of a move up or down in the next 24 hours.</li>
 <li>The LLM ({e(MODEL.split(":", 1)[1])} on Groq) rates the news, then returns BUY, SELL or HOLD as JSON with its reasons.</li>
-<li>The code checks the answer: at most {MAX_PCT_PER_TRADE}% of the balance per buy, {MAX_TRADES_PER_DAY} trades per day, and at least {MIN_CONFIDENCE} confidence. An invalid answer becomes HOLD. A position that falls {STOP_LOSS_PCT}% below its buy price is sold.</li>
+<li>The code checks the answer: at most {MAX_PCT_PER_TRADE}% of the balance per buy and {MAX_COIN_PCT}% per coin, {MAX_TRADES_PER_DAY} buys per day, no new buy for {COOLDOWN_HOURS} hours after a stop-loss, and at least {MIN_CONFIDENCE} confidence. An invalid answer becomes HOLD. A position that falls {STOP_LOSS_PCT}% below its buy price is sold.</li>
 <li>In approval mode a person answers y or n in the terminal. In auto mode the paper trade goes through by itself. Every decision is logged.</li></ol>
 <h2>Live paper trading</h2>{live_section()}
 <h2>Machine-learning models</h2>{ml_section()}
 <h2>Test scenarios</h2>{scenario_section()}
-<h2>Backtest</h2>{backtest_section()}
+<h2>Backtest with the AI</h2>{backtest_section(BACKTEST_FILE)}
+<h2>Longer backtest without the AI</h2>{backtest_section(LONG_BACKTEST_FILE)}
 <h2>Limitations</h2><ul>
-<li>The backtest covers a short period, so it cannot show that a strategy will work in the future.</li>
+<li>The backtests cover short periods, so they cannot show that a strategy will work in the future.</li>
 <li>Old headlines were not available, so the AI got "neutral" news in the backtest. It tests the AI on price data only.</li>
 <li>The live run was a short demo, not the week planned in the proposal, so approval and auto mode were not compared over time.</li>
 <li>CoinDesk's feed was rate limited during the live runs, so they used Cointelegraph headlines only.</li>
-<li>In live use the stop-loss is only checked when a cycle runs. The AI's own stop-loss suggestion is logged but not used.</li>
+<li>In live use the stop-loss is checked every 5 minutes, but only while the monitor is running on my computer. It is a trigger, not a guaranteed maximum loss. The AI's own stop-loss suggestion is logged but not used.</li>
 <li>SELL always closes the whole position. SOL has no machine-learning prediction, because the models only learned from BTC and ETH.</li>
-<li>The live runs and scenarios shown here were made before the machine-learning models were added to the prompt.</li>
+<li>The live runs and scenarios shown here were made before the machine-learning models and the newer risk rules (limit per coin, wait after a stop-loss) were added.</li>
 <li>Slippage is a fixed estimate. The confidence number is the model's own estimate, not a measured probability.</li></ul>
 <h2>AI use</h2><p>Claude (an AI assistant) helped with the proposal and the prototype notebook, and wrote most of the final code and this page. The numbers above come from real runs of the code.</p>
 <p class="note">A student project. Not financial advice.</p>
 </main><script>{JS}</script></body></html>"""
     (DOCS / "index.html").write_text(page)
     print(f"Built {DOCS / 'index.html'} ({len(page) // 1024} KB)")
-    for name, f in (("live log", LOG_FILE), ("scenarios", SCENARIO_FILE), ("backtest", BACKTEST_FILE)):
+    for name, f in (("live log", LOG_FILE), ("scenarios", SCENARIO_FILE), ("backtest", BACKTEST_FILE), ("longer backtest", LONG_BACKTEST_FILE)):
         print(f"  {name}: {'included' if f.exists() else 'MISSING, shown as not run yet'}")
 
 

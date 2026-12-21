@@ -47,7 +47,9 @@ One run of `python run_cycle.py` does this:
 
 **Machine learning (new).** Between steps 2 and 4, three models estimate the chance that BTC or ETH moves up or down more than 1% in the next 24 hours. The LLM sees these numbers, plus whether the coin is already held, as extra input to step 4. SOL gets no prediction, because the models only learned from BTC and ETH.
 
-Step 1 runs once per cycle. Steps 2 to 9 repeat for each coin.
+Step 1 runs once per cycle, before anything else that can fail. Steps 2 to 9 repeat for each coin. The price is fetched again just before step 8, because the LLM or the approval can take minutes.
+
+**Risk monitor.** `python monitor.py` repeats step 1 every 5 minutes on its own, and saves new headlines every hour. A file lock stops it and `run_cycle.py` from changing the ledger at the same time.
 
 ## Who does what
 
@@ -67,7 +69,9 @@ All limits are in `config.py`.
 | Rule | Value |
 |---|---|
 | Largest buy | 10% of the total balance |
-| Trades per day | 3 (stop-loss sales do not count) |
+| Most in one coin | 20% of the total balance; a buy is cut to fit |
+| Buys per day | 3 (selling is never blocked by this) |
+| Wait after a stop-loss | 24 hours before buying that coin again |
 | Lowest confidence accepted | 60 |
 | Stop-loss | 5% below the average buy price |
 | SELL | Only if the coin is held; closes the whole position |
@@ -81,7 +85,11 @@ config.py             settings and risk limits, used by every file
 market.py             prices, headlines, indicators            (steps 2, 3)
 llm.py                the two prompts, and answer validation   (steps 3, 4, 5)
 ledger.py             balance, risk rules, stop-loss, trades   (steps 1, 6, 8)
-run_cycle.py          runs the whole flow and writes the log   (all steps)
+run_cycle.py          runs the whole flow                      (all steps)
+journal.py            decision log and the stop-loss check     (steps 1, 9)
+monitor.py            repeats step 1 every 5 minutes
+news.py               saves headlines for future tests
+outcomes.py           compares each decision with the price 24 hours later
 
 features.py           ML inputs (15 ratios and % changes) and labels
 train_ml.py           trains Random Forest and XGBoost
@@ -146,6 +154,7 @@ The website is a static page. It shows saved results and cannot trade or call th
 
 ## Known limits
 
-- The program runs only when I start it, so the stop-loss is only checked then.
+- The stop-loss is only checked while `monitor.py` or `run_cycle.py` runs on my computer. It is a trigger, not a guaranteed maximum loss.
+- The file lock needs Linux or macOS.
 - The models are only slightly better than guessing.
 - Groq's free plan allows 100 LLM calls per day for this model.

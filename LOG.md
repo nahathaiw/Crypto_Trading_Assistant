@@ -23,3 +23,11 @@ Times are Taipei time. Raw terminal output is in `data/output/`.
 - **19:39** Groq's limit of 100 calls per day stopped the backtest.
 - **19:40** Backtest, 2026-10-22 to 2026-12-21. BTC: AI trader -1.10%, ML only -2.41%, 10% buy and hold -4.42%, MA crossover -0.26%, random -3.85%. ETH: ML only -2.34%, 10% buy and hold -3.74%, MA crossover -1.72%, random -4.28%. The AI trader lost less than buy and hold mainly because it stayed almost fully in cash; none of its closed trades made money.
 - **Not finished:** AI trader on ETH, and AI + ML on both coins.
+
+## 2026-12-21, evening: safer rules, no LLM calls
+- Reviewed the design and chose new limits before looking at any new results: 20% per coin, 24 hours without a buy after a stop-loss, and the daily limit for buys only.
+- Added `monitor.py`, `news.py` and `outcomes.py`. Tests: 31 of 31 passed. A full cycle with a fake LLM and a temporary ledger worked. The real LLM has not been used with the new rules yet.
+- 60-day backtest again with the new rules and saved answers. BTC: AI trader -1.10%, ML only -2.28%, 10% buy and hold -4.42%, MA crossover -0.26%, random -3.00%. ETH: ML only -2.45%, 10% buy and hold -3.74%, MA crossover -1.80%, random -3.54%.
+- New 172-day backtest without the LLM, 2026-07-02 to 2026-12-21. BTC: ML only -2.28%, 10% buy and hold -2.37%, MA crossover +1.78%, random -1.86%. ETH: ML only +1.99%, 10% buy and hold -0.58%, MA crossover +0.47%, random -2.23%. The BTC MA crossover only matched the top edge of the range that 90% of the random traders reached (+1.78%), and the other ML and MA results are inside it, so this does not show skill.
+- Confidence check on the 13 BUY and SELL answers for BTC: 60-69 was right 5 of 10 times, 70-79 2 of 3. Too few to conclude anything.
+- **Not finished:** AI trader on ETH, and AI + ML on both coins (needs Groq).

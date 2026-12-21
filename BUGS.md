@@ -20,3 +20,13 @@ Found during the real runs (2026-12-21).
 | 9 | The AI's reasons could look wrong next to the printed price | It analyses the last closed candle (SOL 59.18), while the screen showed the live price (57.89) | Both prices are now printed |
 | 10 | The backtest stopped part-way through ETH | Groq's free plan allows 100 calls per day for this model | Answers are saved, and unfinished strategies are left out and named |
 | 11 | The first ML baseline made the models look too good | It always said "up" (26.5% right), but "sideways" was more common in the test period | Added an "always sideways" baseline (43.9%) |
+
+Found while reviewing the design (2026-12-21).
+
+| # | Problem | Cause | Fix |
+|---|---|---|---|
+| 12 | A news or ML error could skip the stop-loss | They were loaded before the stop-loss check | The stop-loss runs first; the cycle continues without ML (`run_cycle.py`, tested) |
+| 13 | A trade could use a price that was minutes old | Prices were fetched once, before the LLM and the approval | Prices are fetched again just before the trade (tested) |
+| 14 | One coin could take up almost the whole balance | Only the size of each buy was limited | At most 20% per coin (`ledger.py`, tested) |
+| 15 | A normal SELL could be blocked after 3 trades in a day | The daily limit counted sells too | The limit is for buys only (tested) |
+| 16 | The scenarios tested an older prompt than the live run uses | The new prompt was not added to `scenarios.py` | Fixed, but not run with the real LLM yet |
