@@ -35,6 +35,7 @@ def make_row(mode, coin, price, rec, why, decision, ind=None, sent=None, n_heads
             "action": rec["action"], "size_pct": rec["size_pct"], "confidence": rec["confidence"],
             "stop_loss_pct": rec["stop_loss_pct"], "valid_llm_output": rec["valid"],
             "reasons": " | ".join(rec["reasons"]), "risk_check": why, "decision": decision,
+            **({"trend_filter": rec["trend_filter"]} if "trend_filter" in rec else {}),
             **({"analysts": json.dumps(rec["analysts"])} if "analysts" in rec else {}),
             **{f"ml_{c}": round(p, 2) for c, p in (ml or {}).items()},
             **{f"account_{k}": v for k, v in (position or {}).items()}}

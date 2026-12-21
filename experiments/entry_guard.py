@@ -5,23 +5,10 @@ import torch
 
 import backtest
 from config import MAX_PCT_PER_TRADE
-from experiments.hybrid import OUTPUT, BAR, candles, indicators
+from experiments.hybrid import OUTPUT, candles, indicators
+from trading.trend import BAR, entry_allowed
 from predict import predict_frame
 from trading.ml.features import VAL_END, build_features, load_history
-
-
-def entry_allowed(bars, decision):
-    """Use 342 consecutive closed 4h bars, ending at or before decision (UTC)."""
-    eligible = bars.loc[bars.index + BAR <= decision].tail(342)
-    if len(eligible) != 342 or eligible.index[-1] + BAR != decision:
-        raise ValueError("Missing or stale decision history")
-    if not eligible.index.equals(pd.date_range(end=decision - BAR, periods=342, freq=BAR)):
-        raise ValueError("Gap in decision history")
-    if not np.isfinite(eligible.close).all() or (eligible.close <= 0).any():
-        raise ValueError("Invalid prices")
-    current = eligible.close.iloc[-300:].mean()
-    previous = eligible.close.iloc[:300].mean()
-    return bool(eligible.close.iloc[-1] > current > previous)
 
 
 def evaluate(coin, bars, features, start, end):

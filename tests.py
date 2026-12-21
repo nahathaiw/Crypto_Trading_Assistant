@@ -470,6 +470,49 @@ def test_paired_blocks():
     np.testing.assert_allclose(paired_interval(np.ones(60)), [100, 100])
 
 
+def test_trend_filter_inputs():
+    from trading.trend import BAR, HISTORY, check_buy
+    bars = frame(np.arange(1, HISTORY + 1, dtype=float))
+    at = bars.time.iloc[-1] + BAR
+    up = dict(up=.5, sideways=.3, down=.2)
+    assert check_buy(bars, up, at)[1] is None
+    assert check_buy(bars, None, at)[1]
+    assert check_buy(bars, dict(up=.4, down=.4, sideways=.2), at)[1]
+    assert check_buy(bars.iloc[1:], up, at)[1]
+    assert check_buy(bars, up, at + BAR)[1]
+    bars.loc[HISTORY - 1, "close"] = 1.
+    assert check_buy(bars, up, at)[1]
+    bars["close"] = np.arange(HISTORY, 0, -1, dtype=float)
+    bars.loc[HISTORY - 1, "close"] = 200.
+    assert check_buy(bars, up, at)[1]
+
+
+def test_trend_buy_guard_and_expiry():
+    now = datetime.now(timezone.utc)
+    ledger = PaperLedger()
+    assert ledger.risk_check(rec(), P, now)[0]
+    assert not ledger.risk_check(rec(trend_filter="missing ML forecast"), P, now)[0]
+    buy = rec(trend_filter="passed", trend_expires=now + timedelta(minutes=1))
+    assert ledger.risk_check(buy, P, now)[0]
+    assert not ledger.risk_check(buy, P, buy["trend_expires"])[0]
+    ledger.execute(buy, P, now)
+    assert ledger.risk_check(rec(action="SELL", trend_filter="blocked"), P, now)[0]
+
+
+def test_trend_filter_cycle():
+    from unittest.mock import patch
+    from trading.trend import HISTORY
+    with patch.object(run_cycle, "get_candles", return_value=frame(np.arange(1, HISTORY+1))) as fetch, \
+            patch.object(run_cycle, "EVENTS", "news"), patch.object(llm, "recommend", return_value=(full_rec(), "")):
+        analysis = run_cycle.analyse("BTC", [], None, {}, trend_filter=True)
+        assert fetch.call_args.kwargs["limit"] == HISTORY
+        with Files(P) as f:
+            why, decision, _ = run_cycle.settle("auto", "BTC", analysis, True)
+            assert decision == "skipped" and "missing ML" in why
+            assert pd.read_csv(f.log).iloc[0]["trend_filter"] == "missing ML forecast"
+        assert "trend_filter" not in run_cycle.analyse("BTC", [], None, {})[2]
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in list(globals().items()) if n.startswith("test_")]
     failed = 0

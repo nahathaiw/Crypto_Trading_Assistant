@@ -25,6 +25,12 @@ python backtest.py BTC ETH --no-ai --days 172   # longer, without the LLM
 python build_site.py               # rebuild docs/index.html
 ```
 
+## Benchmark 1 and optional trend filter
+
+Git tag `benchmark-1` preserves the assistant before the entry filter. Existing commands retain their behavior. Run `python run_cycle.py --trend-filter` to enable the extra BUY check in approval mode. It also works with `--research` and `--auto` in paper trading.
+
+The LLM must recommend BUY and the ensemble's average up probability must exceed both other classes. The last closed four-hour price must exceed the 50-day average, and that average must exceed its value a week earlier. The check requires 342 consecutive closed candles. Missing predictions (including SOL), ties, invalid history and expired approvals block buys. The decision journal records the reason. Sells and stops retain their existing rules.
+
 ## Project layout
 
 Start with the [model improvement guide](notes/README.md) for the saved baseline, experiments from research papers and a comparison checklist.

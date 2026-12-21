@@ -159,3 +159,7 @@ Diagnostic round trips on every up forecast with a fixed 24h exit after costs av
 Local Git tag `benchmark-1` preserves the paper assistant before integrating an entry filter. It includes the earlier [hybrid study](../experiments/HYBRID.md), the [results](../data/output/hybrid/results.csv) and [saved ensemble comparison](../data/output/hybrid/saved_ensemble.csv). Ignored download caches and environment files remain outside the snapshot. The tracked paper ledger is unchanged. No new trading experiments were run for this release.
 
 From July through November 2026 the trend gate on the saved ML ensemble changed BTC from −1.66% to −0.52% and ETH from +0.14% to +3.87%. Only 2 BTC and 10 ETH fills occurred with the gate. In the December check it blocked all buys and missed ETH gains. The simpler trend rule also lagged the moving-average baseline in 2024. No claim of persistent profitability or full LLM validation.
+
+### 2026-12-21 — Optional paper trend filter after Benchmark 1
+
+Added `--trend-filter` on top of `benchmark-1` (cd829f6). Requires a clear upward ensemble vote and a close above a rising 50-day average for paper buys. The paper cycle uses the existing rounded ML probabilities. Missing forecasts, including SOL, block entry. The check expires at the next four-hour boundary. Existing sells, stops and default commands are unchanged. Only software checks were run for this integration.

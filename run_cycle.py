@@ -11,7 +11,7 @@ import requests
 
 import cpi
 from trading import llm
-from trading import research
+from trading import research, trend
 from config import COINS, DATA, EVENTS, LEDGER_FILE, LOG_FILE, START_CASH
 from trading.journal import append_csv, check_stops, live_prices, make_row
 from trading.ledger import PaperLedger, locked
@@ -38,10 +38,10 @@ def ml_predictions():
         return {}
 
 
-def analyse(coin, news, ml, position, enhanced=False):
+def analyse(coin, news, ml, position, enhanced=False, trend_filter=False):
     """Return (indicators, sentiment, recommendation, number of headlines, ML prediction) for one coin."""
-    bars = get_candles(COINS[coin])
-    ind, heads = indicators(bars), headlines_for(coin, news)
+    bars = get_candles(COINS[coin], limit=trend.HISTORY if trend_filter else 200)
+    ind, heads = indicators(bars.tail(200)), headlines_for(coin, news)
     try:
         if EVENTS == "cpi":
             event = cpi.latest()
@@ -50,7 +50,7 @@ def analyse(coin, news, ml, position, enhanced=False):
             event = sent = llm.news_sentiment(coin, heads)
         if enhanced:
             history = research.live_history(coin, datetime.now(timezone.utc))
-            reports = research.reports(coin, bars, ind, history, llm.reply)
+            reports = research.reports(coin, bars.tail(200), ind, history, llm.reply)
             print(coin, reports)
             rec, raw = research.recommend(coin, ind, event, ml, position, reports, llm.reply)
         else:
@@ -60,6 +60,15 @@ def analyse(coin, news, ml, position, enhanced=False):
     except llm.LLMError as e:
         print(f"\nLLM unavailable: {e}")
         sent, rec = {"sentiment": "neutral", "summary": "LLM unavailable."}, llm.fallback(coin, "LLM unavailable")
+    if trend_filter and rec["action"] == "BUY":
+        probabilities = None
+        if ml:
+            import predict
+            probabilities = predict.average(ml)
+        at, reason = trend.check_buy(bars, probabilities, datetime.now(timezone.utc))
+        rec = rec.copy()
+        rec["trend_filter"] = reason or "passed"
+        rec["trend_expires"] = (at + trend.BAR).to_pydatetime()
     return ind, sent, rec, len(heads), ml
 
 
@@ -88,10 +97,10 @@ def ask():
         return False
 
 
-def run_coin(coin, mode, news, ml, enhanced=False):
+def run_coin(coin, mode, news, ml, enhanced=False, trend_filter=False):
     prices, ledger = live_prices(), PaperLedger.load(LEDGER_FILE)
     position = ledger.position(coin, prices)
-    analysis = ind, sent, rec, n, ml = analyse(coin, news, ml, position, enhanced)
+    analysis = ind, sent, rec, n, ml = analyse(coin, news, ml, position, enhanced, trend_filter)
     ok, why = ledger.risk_check(rec, prices)
     print(f"\n=== {coin} @ {prices[coin]} (last closed candle {ind['price']}) | RSI {ind['rsi14_4h_candles']} | SMA20 {ind['sma20_4h_candles']}"
           f" | SMA50 {ind['sma50_4h_candles']} | 24h {ind['change_24h_pct']}% | 7d {ind['change_7d_pct']}%")
@@ -111,7 +120,7 @@ def run_coin(coin, mode, news, ml, enhanced=False):
     print(f"Decision: {decision} at {price} ({why})")
 
 
-def run_cycle(mode, enhanced=False):
+def run_cycle(mode, enhanced=False, trend_filter=False):
     for coin, price in check_stops(mode):      # first, before anything that can fail
         print(f"STOP-LOSS: sold {coin} at {price}")
     news = [] if EVENTS == "cpi" else get_news()
@@ -121,7 +130,7 @@ def run_cycle(mode, enhanced=False):
     print(f"Mode: {mode} | " + ("US CPI reports, no news" if EVENTS == "cpi" else f"{len(news)} headlines"))
     for coin in COINS:
         try:
-            run_coin(coin, mode, [x["title"] for x in news], ml_all.get(coin), enhanced)
+            run_coin(coin, mode, [x["title"] for x in news], ml_all.get(coin), enhanced, trend_filter)
         except requests.RequestException as e:
             print(f"\nWARNING: skipped {coin}, no market data ({type(e).__name__})")
     prices, ledger = live_prices(), PaperLedger.load(LEDGER_FILE)
@@ -133,9 +142,10 @@ if __name__ == "__main__":
     p.add_argument("--auto", action="store_true")
     p.add_argument("--reset", action="store_true")
     p.add_argument("--research", action="store_true", help="add market analysis, reflection and confidence sizing")
+    p.add_argument("--trend-filter", action="store_true", help="require an upward ML forecast and a rising 50-day trend for buys")
     a = p.parse_args()
     llm.require_key()
     if a.reset:
         reset()
         print(f"Ledger reset to {START_CASH} USDT (paper money)")
-    run_cycle("auto" if a.auto else "approval", a.research)
+    run_cycle("auto" if a.auto else "approval", a.research, a.trend_filter)

@@ -59,6 +59,11 @@ class PaperLedger:
                 return False, "max buys per day reached"
             if self.cooling_down(rec["coin"], now):
                 return False, f"stop-loss less than {COOLDOWN_HOURS}h ago"
+            if "trend_filter" in rec:
+                if rec["trend_filter"] != "passed":
+                    return False, f"trend filter: {rec['trend_filter']}"
+                if now >= rec["trend_expires"]:
+                    return False, "trend filter: stale decision after candle close"
             if rec["size_pct"] <= 0:
                 return False, "size is 0"
             if rec["size_pct"] > MAX_PCT_PER_TRADE:
