@@ -1,0 +1,36 @@
+# AI Crypto Trading Assistant
+
+An LLM reads crypto prices and news and suggests BUY, SELL or HOLD with reasons. Fixed rules in code decide whether the trade is allowed. **Paper money only.** A student project, not financial advice.
+
+Results: see the website in `docs/`. History: [LOG.md](LOG.md). Problems and fixes: [BUGS.md](BUGS.md).
+
+## Run it
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+export GROQ_API_KEY=...            # free key from console.groq.com; never commit it
+
+python tests.py                    # offline tests, no key needed
+python run_cycle.py --reset        # approval mode: asks y/n before a trade
+python run_cycle.py --auto         # auto mode
+python scenarios.py                # test situations and consistency check
+python backtest.py BTC ETH         # 60 days against simple baselines
+python build_site.py               # rebuild docs/index.html
+```
+
+## Files
+
+| File | Job |
+|---|---|
+| `config.py` | Settings and risk limits |
+| `market.py` | Binance prices, RSS news, indicators |
+| `llm.py` | The two prompts, and checks on the LLM's answers |
+| `ledger.py` | Paper ledger, risk rules, stop-loss |
+| `run_cycle.py` | One live cycle |
+| `scenarios.py`, `backtest.py`, `tests.py` | Evaluation |
+| `build_site.py` | Builds the website from `data/` |
+
+## AI use
+
+Claude (an AI assistant) helped with the proposal and the prototype notebook, and wrote most of the final code and the website.

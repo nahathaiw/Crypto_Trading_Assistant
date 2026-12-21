@@ -1,0 +1,28 @@
+Ledger reset to 10000 USDT (paper money)
+WARNING: news feed failed: https://www.coindesk.com/arc/outboundfeeds/rss/ (HTTPError)
+Mode: approval | 30 headlines | equity 10000.00 USDT
+=== BTC @ 45121.31 | RSI 48.3 | SMA20 46224.339 | SMA50 45986.0378 | 24h -1.24% | 7d -2.87%
+News (7 headlines): neutral - Mixed news with price dips but tech and regulatory positives.
+LLM: HOLD 0%  confidence 55
+  - Price is slightly below both 20‑ and 50‑period SMAs
+  - RSI at 48.3 indicates no clear oversold/overbought condition
+  - 24h and 7d price changes are negative while news sentiment is neutral
+Risk check: HOLD: nothing to do
+Decision: skipped
+=== ETH @ 1495.35 | RSI 53.5 | SMA20 1524.6735 | SMA50 1464.107 | 24h -1.72% | 7d 2.55%
+News (4 headlines): positive - Ethereum gains security upgrades, price momentum, and ecosystem backing.
+LLM: HOLD 0%  confidence 55
+  - Price is slightly below the 20‑period SMA, indicating mild short‑term weakness
+  - RSI at 53.5 is neutral, not providing a clear overbought/oversold signal
+  - Positive news is offset by a 1.7% drop in the last 24 hours
+Risk check: HOLD: nothing to do
+Decision: skipped
+=== SOL @ 57.88 | RSI 54.4 | SMA20 58.816 | SMA50 57.334 | 24h -0.89% | 7d 2.33%
+News (0 headlines): neutral - No recent headlines found.
+LLM: HOLD 0%  confidence 55
+  - Price is slightly above SMA20 and SMA50, indicating mild bullish bias
+  - RSI at 54.4 is neutral, not confirming strong momentum
+  - 24h price down ~0.9% while 7d up 2.3% and news neutral, creating mixed short‑term signal
+Risk check: HOLD: nothing to do
+Decision: skipped
+Equity now: 10000.00 USDT | cash 10000.00 | log: decision_log.csv

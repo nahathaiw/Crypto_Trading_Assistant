@@ -1,0 +1,20 @@
+# Bugs and fixes
+
+Found while turning the Colab prototype into scripts (2026-12-21).
+
+| # | Problem | Cause | Fix |
+|---|---|---|---|
+| 1 | A confidence of NaN would pass the "at least 60" rule | Python's JSON parser accepts NaN, and `NaN < 60` is False | Non-finite numbers now become HOLD (`llm.py`, tested) |
+| 2 | Indicators could change between runs in the same 4 hours | Binance also returns the candle still in progress | Only closed candles are used (`market.py`) |
+| 3 | One failed LLM call or news feed stopped the whole cycle | No error handling in the prototype | Retry, then HOLD; a failed feed prints a warning |
+| 4 | The LLM called the averages "20-day" and "50-day" (seen in the 2026-11-12 Colab run) | The indicator names did not give the candle length | Renamed to `sma20_4h_candles` and so on (`market.py`) |
+| 5 | The stop-loss was only a number in the LLM's answer | The prototype never used it | Fixed 5% stop-loss in code (`ledger.py`, tested) |
+| 6 | Paper results were slightly too good | Slippage was not counted | 0.05% slippage on every trade (`ledger.py`) |
+
+Found during the real runs (2026-12-21).
+
+| # | Problem | Cause | Status |
+|---|---|---|---|
+| 7 | The CoinDesk feed failed in both live runs | HTTP 429: CoinDesk was rate limiting us | Not fixed. The run warned and used Cointelegraph only |
+| 8 | One of six live answers (ETH, auto run) was not valid JSON | Unknown: the raw text was not saved | The HOLD fallback worked. Invalid answers are now printed |
+| 9 | The AI's reasons could look wrong next to the printed price | It analyses the last closed candle (SOL 59.18), while the screen showed the live price (57.89) | Both prices are now printed |

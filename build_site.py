@@ -1,0 +1,180 @@
+"""Build docs/index.html from the saved results in data/. Sections without data say so."""
+import csv
+import html
+import json
+import shutil
+
+from config import (BACKTEST_FILE, DOCS, FEE, LEDGER_FILE, LOG_FILE, MAX_PCT_PER_TRADE, MAX_TRADES_PER_DAY,
+                    MIN_CONFIDENCE, MODEL, ROOT, SCENARIO_FILE, SLIPPAGE, START_CASH, STOP_LOSS_PCT)
+
+SERIES = ["AI trader", f"Buy and hold {MAX_PCT_PER_TRADE}%", "MA crossover", "Random (average)"]
+W, H, L, R, T, B = 760, 300, 62, 12, 12, 30
+e = lambda x: html.escape(str(x))
+MISSING = '<p class="note">Not run yet.</p>'
+
+
+def load(path):
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def table(head, rows, numeric=()):
+    cls = lambda i: ' class="num"' if i in numeric else ""
+    return ('<div class="scroll"><table><thead><tr>' + "".join(f"<th{cls(i)}>{e(h)}</th>" for i, h in enumerate(head))
+            + "</tr></thead><tbody>" + "".join("<tr>" + "".join(f"<td{cls(i)}>{e(c)}</td>" for i, c in enumerate(r))
+                                               + "</tr>" for r in rows) + "</tbody></table></div>")
+
+
+def chart(coin, res):
+    names = [s for s in SERIES if s in res["strategies"]]
+    curves = [res["strategies"][s]["curve"] for s in names]
+    times, lo, hi = res["times"], min(map(min, curves)), max(map(max, curves))
+    pad = (hi - lo) * .06 or 1
+    lo, hi = lo - pad, hi + pad
+    x = lambda i: L + i * (W - L - R) / (len(times) - 1)
+    y = lambda v: T + (hi - v) * (H - T - B) / (hi - lo)
+    svg = []
+    for k in range(5):
+        v = lo + (hi - lo) * k / 4
+        svg.append(f'<line class="grid" x1="{L}" x2="{W - R}" y1="{y(v):.1f}" y2="{y(v):.1f}"/>'
+                   f'<text x="{L - 8}" y="{y(v) + 4:.1f}" text-anchor="end">{v:,.0f}</text>')
+    for k in range(5):
+        i = round((len(times) - 1) * k / 4)
+        anchor = "start" if k == 0 else "end" if k == 4 else "middle"
+        svg.append(f'<text x="{x(i):.1f}" y="{H - 8}" text-anchor="{anchor}">{times[i][5:10]}</text>')
+    for s, c in zip(names, curves):
+        svg.append(f'<path class="s{SERIES.index(s) + 1}" d="M' + "L".join(f"{x(i):.1f},{y(v):.1f}" for i, v in enumerate(c)) + '"/>')
+    legend = "".join(f'<span><i class="b{SERIES.index(s) + 1}"></i>{e(s)}</span>' for s in names)
+    data = json.dumps({"names": names, "slots": [SERIES.index(s) + 1 for s in names], "times": times, "curves": curves})
+    return (f'<figure class="chart"><figcaption>{e(coin)}: paper balance in USDT</figcaption><div class="legend">{legend}</div>'
+            f'<div class="plot"><svg viewBox="0 0 {W} {H}" role="img" aria-label="{e(coin)} balance by strategy">{"".join(svg)}'
+            f'<line class="cross" y1="{T}" y2="{H - B}" hidden/></svg><div class="tip" hidden></div></div>'
+            f'<script type="application/json">{data}</script></figure>')
+
+
+def backtest_section():
+    d = load(BACKTEST_FILE)
+    if not d:
+        return MISSING
+    out = [f'<p>{d["days"]} days of real {e(d["interval"])} candles, one decision per day, filled at the next candle\'s open. '
+           f'Every strategy starts with {START_CASH:,} USDT and pays the same {FEE * 100:g}% fee and {SLIPPAGE * 100:g}% slippage. The AI, crossover and random '
+           f'traders may put at most {MAX_PCT_PER_TRADE}% into each buy, and share a {STOP_LOSS_PCT}% stop-loss.</p>']
+    if not d["model"]:
+        out.append('<p class="note">This run did not include the AI trader.</p>')
+    for coin, res in d["coins"].items():
+        rows = [[n, f'{s["return_pct"]:+.2f}%', f'{s["max_drawdown_pct"]:.2f}%', s["trades"], "-" if s["win_rate_pct"] is None else f'{s["win_rate_pct"]:g}%', f'{s["avg_invested_pct"]}%']
+                for n, s in res["strategies"].items()]
+        lo, hi = res["strategies"]["Random (average)"]["range_5_95"]
+        out.append(f"<h3>{e(coin)}</h3>" + chart(coin, res)
+                   + table(["Strategy", "Return", "Max drawdown", "Trades", "Win rate", "Average invested"], rows, (1, 2, 3, 4, 5)))
+        note = f"Random is the average of 200 runs; 90% of them ended between {lo:+.2f}% and {hi:+.2f}%."
+        if res["ai_answers"]:
+            note += " AI answers: " + ", ".join(f"{k} {v}" for k, v in res["ai_answers"].items()) + "."
+        out.append(f'<p class="note">{e(note)} Buy and hold 100% is left off the chart because its scale would flatten the other lines.</p>')
+    return "".join(out)
+
+
+def scenario_section():
+    d = load(SCENARIO_FILE)
+    if not d:
+        return MISSING
+    hits = sum(x["match"] for x in d["llm"])
+    return (f'<p>The market inputs below are invented for testing. The answers are the model\'s own. It matched the expected '
+            f'action in {hits} of {len(d["llm"])} cases.</p>'
+            + table(["Situation", "Expected", "AI answered", "Confidence", "Result"],
+                    [[x["name"], x["expected"], x["action"], f'{x["confidence"]:g}', "Match" if x["match"] else "Mismatch"]
+                     for x in d["llm"]], (3,))
+            + "<h3>Risk rules</h3>"
+            + table(["If this happens", "The code does this", "Result"],
+                    [[x["name"], x["result"], "Pass" if x["pass"] else "Fail"] for x in d["rules"]])
+            + f'<p class="note">Consistency: the same conflicting input sent 5 times gave '
+              f'{e(", ".join(f"{k} {v}" for k, v in d["consistency"].items()))}.</p>')
+
+
+def live_section():
+    led = load(LEDGER_FILE)
+    if not led or not LOG_FILE.exists():
+        return MISSING
+    with LOG_FILE.open() as f:
+        log = list(csv.DictReader(f))
+    n = sum(r["decision"] == "executed" for r in log)
+    rows = [[r["time"][:16].replace("T", " "), r["mode"], r["coin"], f'{float(r["price"]):,.2f}', r["sentiment"], r["action"],
+             f'{float(r["confidence"]):g}', r["risk_check"], r["decision"]] for r in reversed(log[-30:])]
+    last = "".join(f'<li><strong>{e(r["coin"])} {e(r["action"])}</strong>: {e(r["reasons"].replace(" | ", "; "))}</li>' for r in log[-3:])
+    return (f'<p>{len(log)} decisions logged, {n} paper trades executed. Paper balance at the last run: '
+            f'<strong>{led["last_equity"]:,.2f} USDT</strong>, from {START_CASH:,}.</p>'
+            + table(["Time (UTC)", "Mode", "Coin", "Price", "News", "AI", "Confidence", "Risk check", "Decision"], rows, (3, 6))
+            + f"<h3>The AI's reasons in the latest run</h3><ul>{last}</ul>"
+            + '<p class="note">The table shows the live price. The AI analyses the last closed 4-hour candle, so its reasons can quote a slightly different price.</p>'
+            + '<p><a href="decision_log.csv">Download the full decision log (CSV)</a></p>')
+
+
+CSS = """
+:root{color-scheme:light dark;--bg:#fff;--ink:#191919;--dim:#666;--line:#e2e2e2;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600}
+@media(prefers-color-scheme:dark){:root{--bg:#191919;--ink:#efefef;--dim:#9c9c9c;--line:#383838;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,sans-serif}
+main{max-width:820px;margin:auto;padding:56px 20px 80px}h1{font-size:2.3rem;line-height:1.15;margin:0 0 12px}
+h2{margin:56px 0 8px;font-size:1.5rem}h3{margin:28px 0 8px;font-size:1.1rem}.lead{font-size:1.15rem;color:var(--dim)}
+a{color:var(--s1)}.links a{margin-right:20px;font-weight:600}.note{color:var(--dim);font-size:.9rem}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.88rem}th,td{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--dim);font-weight:500}.num{text-align:right;font-variant-numeric:tabular-nums}
+figure{margin:12px 0}figcaption{font-weight:600}.legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:.85rem;margin:6px 0}
+.legend i,.tip i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.b1{background:var(--s1)}.b2{background:var(--s2)}.b3{background:var(--s3)}.b4{background:var(--s4)}
+.plot{position:relative}svg{width:100%;height:auto;display:block}svg text{fill:var(--dim);font-size:12px}.grid{stroke:var(--line)}
+path{fill:none;stroke-width:2;stroke-linejoin:round}.s1{stroke:var(--s1)}.s2{stroke:var(--s2)}.s3{stroke:var(--s3)}.s4{stroke:var(--s4)}
+.cross{stroke:var(--dim)}.tip{position:absolute;top:8px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:.8rem;pointer-events:none;white-space:nowrap}
+[hidden]{display:none}
+"""
+JS = """
+document.querySelectorAll('.chart').forEach(f=>{
+ const d=JSON.parse(f.querySelector('script').textContent),svg=f.querySelector('svg'),c=f.querySelector('.cross'),t=f.querySelector('.tip'),p=f.querySelector('.plot');
+ p.onpointermove=ev=>{const b=svg.getBoundingClientRect(),n=d.times.length-1;
+  const i=Math.max(0,Math.min(n,Math.round(((ev.clientX-b.left)/b.width*%d-%d)/%d*n))),x=%d+i*%d/n;
+  c.setAttribute('x1',x);c.setAttribute('x2',x);c.toggleAttribute('hidden',false);t.hidden=false;
+  t.innerHTML='<b>'+d.times[i].slice(0,16).replace('T',' ')+' UTC</b>'+d.names.map((s,k)=>'<div><i class="b'+d.slots[k]+'"></i>'+s+': '+d.curves[k][i].toLocaleString()+'</div>').join('');
+  const px=x/%d*b.width;t.style.left=(px>b.width/2?Math.max(0,px-t.offsetWidth-12):px+12)+'px'};
+ p.onpointerleave=()=>{c.toggleAttribute('hidden',true);t.hidden=true}});
+""" % (W, L, W - L - R, L, W - L - R, W)
+
+
+def main():
+    DOCS.mkdir(exist_ok=True)
+    (DOCS / ".nojekyll").touch()
+    if LOG_FILE.exists():
+        shutil.copy(LOG_FILE, DOCS / "decision_log.csv")
+    links = load(ROOT / "site_links.json") or {}
+    names = {"video": "Watch the demo", "slides": "Presentation (PDF)", "repo": "Source code"}
+    nav = "".join(f'<a href="{e(links[k])}">{n}</a>' for k, n in names.items() if links.get(k))
+    page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Crypto Trading Assistant</title><style>{CSS}</style></head><body><main>
+<h1>AI Crypto Trading Assistant</h1>
+<p class="lead">An LLM reads prices and news and suggests a trade. Fixed rules in code decide whether it is allowed. All trades use paper money.</p>
+<p class="links">{nav}</p>
+<h2>How it works</h2>
+<ol><li>Python fetches BTC, ETH and SOL prices from Binance's public data, and headlines from CoinDesk and Cointelegraph.</li>
+<li>Python calculates the indicators: moving averages, RSI and % change.</li>
+<li>The LLM ({e(MODEL.split(":", 1)[1])} on Groq) rates the news, then returns BUY, SELL or HOLD as JSON with its reasons.</li>
+<li>The code checks the answer: at most {MAX_PCT_PER_TRADE}% of the balance per buy, {MAX_TRADES_PER_DAY} trades per day, and at least {MIN_CONFIDENCE} confidence. An invalid answer becomes HOLD. A position that falls {STOP_LOSS_PCT}% below its buy price is sold.</li>
+<li>In approval mode a person answers y or n in the terminal. In auto mode the paper trade goes through by itself. Every decision is logged.</li></ol>
+<h2>Live paper trading</h2>{live_section()}
+<h2>Test scenarios</h2>{scenario_section()}
+<h2>Backtest</h2>{backtest_section()}
+<h2>Limitations</h2><ul>
+<li>The backtest covers a short period, so it cannot show that a strategy will work in the future.</li>
+<li>Old headlines were not available, so the AI got "neutral" news in the backtest. It tests the AI on price data only.</li>
+<li>The live run was a short demo, not the week planned in the proposal, so approval and auto mode were not compared over time.</li>
+<li>CoinDesk's feed was rate limited during the live runs, so they used Cointelegraph headlines only.</li>
+<li>In live use the stop-loss is only checked when a cycle runs. The AI's own stop-loss suggestion is logged but not used.</li>
+<li>SELL always closes the whole position. The AI is not told which coins it holds.</li>
+<li>Slippage is a fixed estimate. The confidence number is the model's own estimate, not a measured probability.</li></ul>
+<h2>AI use</h2><p>Claude (an AI assistant) helped with the proposal and the prototype notebook, and wrote most of the final code and this page. The numbers above come from real runs of the code.</p>
+<p class="note">A student project. Not financial advice.</p>
+</main><script>{JS}</script></body></html>"""
+    (DOCS / "index.html").write_text(page)
+    print(f"Built {DOCS / 'index.html'} ({len(page) // 1024} KB)")
+    for name, f in (("live log", LOG_FILE), ("scenarios", SCENARIO_FILE), ("backtest", BACKTEST_FILE)):
+        print(f"  {name}: {'included' if f.exists() else 'MISSING, shown as not run yet'}")
+
+
+if __name__ == "__main__":
+    main()

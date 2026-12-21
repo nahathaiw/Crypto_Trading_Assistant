@@ -1,0 +1,144 @@
+"""Offline tests: no network, no API key. Run: python tests.py"""
+import json
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pandas as pd
+
+import backtest
+import llm
+from config import FEE, SLIPPAGE, START_CASH
+from ledger import PaperLedger
+from market import headlines_for, indicators, rsi
+
+P = {"BTC": 100.0, "ETH": 10.0, "SOL": 1.0}
+
+
+def rec(**kw):
+    return {"coin": "BTC", "action": "BUY", "size_pct": 10, "confidence": 80, **kw}
+
+
+def raw(**kw):
+    return json.dumps({"action": "BUY", "size_pct": 5, "confidence": 80, "stop_loss_pct": 3, "reasons": ["a"], **kw})
+
+
+def frame(closes):
+    t = pd.date_range("2026-01-01", periods=len(closes), freq="4h", tz="UTC")
+    return pd.DataFrame({"time": t, "open": closes, "low": closes, "close": closes}, dtype=None)
+
+
+def test_indicators():
+    i = indicators(frame([float(x) for x in range(1, 101)]))
+    assert i["sma20_4h_candles"] == 90.5 and i["sma50_4h_candles"] == 75.5
+    assert i["change_24h_pct"] == round((100 / 94 - 1) * 100, 2)
+
+
+def test_rsi_extremes():
+    up = pd.Series([float(x) for x in range(1, 60)])
+    assert rsi(up).iloc[-1] == 100 and rsi(up[::-1].reset_index(drop=True)).iloc[-1] == 0
+
+
+def test_headlines_match_whole_words():
+    got = headlines_for("SOL", ["Solana jumps", "New solution launched", "SOL ETF filed"])
+    assert got == ["Solana jumps", "SOL ETF filed"]
+
+
+def test_valid_json_inside_text():
+    r = llm.validate("BTC", "Here you go: " + raw())
+    assert r["valid"] and r["action"] == "BUY" and r["size_pct"] == 5
+
+
+def test_invalid_output_becomes_hold():
+    for bad in ("", "buy now", "{broken", raw(action="LEVERAGE"), raw(confidence="high")):
+        assert llm.validate("BTC", bad)["action"] == "HOLD", bad
+
+
+def test_nan_becomes_hold():
+    assert llm.validate("BTC", raw(confidence=float("nan")))["action"] == "HOLD"
+
+
+def test_size_is_capped():
+    assert llm.validate("BTC", raw(size_pct=100))["size_pct"] == 10
+
+
+def test_buy_and_sell_fees():
+    led = PaperLedger()
+    led.execute(rec(), P)
+    assert abs(led.cash - 9000) < 1e-9 and abs(led.qty["BTC"] - 1000 * (1 - FEE) / (100 * (1 + SLIPPAGE))) < 1e-9
+    led.execute(rec(action="SELL"), P)
+    assert led.qty["BTC"] == 0 and abs(led.cash - (9000 + 1000 * (1 - FEE) ** 2 * (1 - SLIPPAGE) / (1 + SLIPPAGE))) < 1e-6
+    assert led.win_rate() == 0
+
+
+def test_risk_rules():
+    led = PaperLedger()
+    assert led.risk_check(rec())[0]
+    for bad in (rec(action="HOLD"), rec(confidence=59), rec(size_pct=0), rec(size_pct=11), rec(action="SELL")):
+        assert not led.risk_check(bad)[0], bad
+
+
+def test_daily_limit_resets_next_day():
+    led = PaperLedger()
+    day1, day2 = (datetime(2026, 1, d, tzinfo=timezone.utc) for d in (1, 2))
+    for _ in range(3):
+        led.execute(rec(), P, day1)
+    assert not led.risk_check(rec(), day1)[0] and led.risk_check(rec(), day2)[0]
+
+
+def test_ledger_save_and_load():
+    with tempfile.TemporaryDirectory() as d:
+        led, path = PaperLedger(), Path(d) / "ledger.json"
+        led.execute(rec(), P)
+        led.save(path, P)
+        again = PaperLedger.load(path)
+        assert again.cash == led.cash and again.qty == led.qty and again.trades == led.trades and again.cost == led.cost
+
+
+def test_stop_loss():
+    led = PaperLedger()
+    assert not led.stop_loss("BTC", P)
+    led.execute(rec(), P)
+    assert not led.stop_loss("BTC", {**P, "BTC": 96.0}) and led.stop_loss("BTC", {**P, "BTC": 95.0})
+    assert led.qty["BTC"] == 0 and led.trades[-1]["why"] == "stop-loss"
+    assert led.trades_on(datetime.now(timezone.utc).date()) == 1      # the stop does not use up the daily limit
+
+
+def test_backtest_stop_loss():
+    df = frame([100.0] * 20)
+    df.loc[5, "low"] = 80.0
+    curve, trades, _, win = backtest.simulate("BTC", df, 0, lambda i, led: rec(action="BUY" if i == 0 else "HOLD"))
+    assert trades == 2 and win == 0 and 9940 < curve[-1] < 9950
+
+
+def test_backtest_trades_at_next_open():
+    df = frame([100.0] * 20)
+    df.loc[1, ["open", "low"]] = 50.0      # decision at candle 0 must fill here
+    curve, trades, _, _ = backtest.simulate("BTC", df, 0, lambda i, led: rec(action="BUY" if i == 0 else "HOLD"))
+    assert trades == 1 and curve[0] == START_CASH
+    assert abs(curve[-1] - (9000 + 1000 * (1 - FEE) / (50 * (1 + SLIPPAGE)) * 100)) < 1e-6
+
+
+def test_backtest_ma_ignores_the_future():
+    closes = [100 + (i * 7 % 13) for i in range(80)]
+    a = backtest.ma_decider("BTC", frame([float(c) for c in closes]))
+    b = backtest.ma_decider("BTC", frame([float(c) for c in closes[:61]] + [9999.0] * 19))
+    assert a(60, PaperLedger()) == b(60, PaperLedger())
+
+
+def test_drawdown():
+    assert backtest.max_drawdown([100, 120, 90, 110]) == -25
+
+
+if __name__ == "__main__":
+    tests = [(n, f) for n, f in list(globals().items()) if n.startswith("test_")]
+    failed = 0
+    for name, fn in tests:
+        try:
+            fn()
+            print("PASS ", name)
+        except Exception as e:
+            failed += 1
+            print("FAIL ", name, type(e).__name__, e)
+    print(f"\n{len(tests) - failed}/{len(tests)} passed")
+    raise SystemExit(bool(failed))
