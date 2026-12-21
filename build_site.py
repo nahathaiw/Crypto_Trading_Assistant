@@ -315,7 +315,7 @@ def main():
 <h2>Longer backtest without the AI</h2>{backtest_section(LONG_BACKTEST_FILE)}
 <h2>Limitations</h2><ul>
 <li>The backtests cover short periods, so they cannot show that a strategy will work in the future.</li>
-<li>The first version read news headlines. It was replaced by CPI reports, because old headlines were not available for testing. The live decisions and the test scenarios on this page are from the news version.</li>
+<li>The first version read news headlines. It was replaced by CPI reports, because old headlines were not available for testing. The first nine live decisions and the test scenarios on this page are from the news version. Later live decisions use CPI reports.</li>
 <li>The CPI table starts with the report of 14 October 2026, so the AI had no CPI report in the rising-market test. The backtest charts do not include the trend filter, which was added later. In a separate check with the same AI answers, the filter blocked every buy the AI trader made, in both markets.</li>
 <li>In the rising market the AI trader made a small profit but earned less than holding 10%. Its result was well inside the range of random trading, so it does not show skill.</li>
 <li>The live run was a short demo, not the week planned in the proposal, so approval and auto mode were not compared over time.</li>
