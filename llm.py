@@ -46,8 +46,9 @@ class LLMError(RuntimeError):
 
 
 def require_key():
-    if MODEL.startswith("groq:") and not os.environ.get("GROQ_API_KEY"):
-        raise SystemExit("GROQ_API_KEY is not set. Run: source .groq_env")
+    for start, name, file in (("groq:", "GROQ_API_KEY", ".groq_env"), ("openai:", "OPENAI_API_KEY", ".env_openai")):
+        if MODEL.startswith(start) and not os.environ.get(name):
+            raise SystemExit(f"{name} is not set. Run: source {file}")
 
 
 def reply(system, prompt, temperature=0.2, tries=4):
@@ -56,9 +57,10 @@ def reply(system, prompt, temperature=0.2, tries=4):
         import aisuite
         _client = aisuite.Client({"ollama": {"timeout": 180}} if MODEL.startswith("ollama:") else {})
     messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
+    options = {} if MODEL.startswith("openai:gpt-6") else {"temperature": temperature}      # GPT-6 only accepts its default
     for attempt in range(tries):
         try:
-            r = _client.chat.completions.create(model=MODEL, messages=messages, temperature=temperature)
+            r = _client.chat.completions.create(model=MODEL, messages=messages, **options)
             return r.choices[0].message.content or ""
         except Exception as e:
             text = f"{type(e).__name__}: {e}"
