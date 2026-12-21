@@ -46,7 +46,7 @@ class LLMError(RuntimeError):
 
 
 def require_key():
-    if not os.environ.get("GROQ_API_KEY"):
+    if MODEL.startswith("groq:") and not os.environ.get("GROQ_API_KEY"):
         raise SystemExit("GROQ_API_KEY is not set. Run: source .groq_env")
 
 
@@ -54,7 +54,7 @@ def reply(system, prompt, temperature=0.2, tries=4):
     global _client
     if _client is None:
         import aisuite
-        _client = aisuite.Client()
+        _client = aisuite.Client({"ollama": {"timeout": 180}} if MODEL.startswith("ollama:") else {})
     messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
     for attempt in range(tries):
         try:
