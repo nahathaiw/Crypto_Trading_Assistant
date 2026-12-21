@@ -13,6 +13,7 @@ e = lambda x: html.escape(str(x))
 MISSING = '<p class="note">Not run yet.</p>'
 
 
+RISING_TEXT = "The AI trader bought more often when prices rose, and made a small profit. It still earned less than holding 10%. AI + ML never traded in either market."
 BULL_FILE = DATA / "backtest_bull.json"     # backtest.py BTC ETH --days 90 --end "2026-10-01 04:00", then renamed
 
 
@@ -87,6 +88,23 @@ def backtest_section(path):
     return "".join(out)
 
 
+def two_markets(fall, rise):
+    """One row per strategy, one column per coin and market."""
+    names = ["AI trader", "AI + ML", "ML only", "MA crossover", "Buy and hold 10%", "Random (average)"]
+    cell = lambda d, c, n: f'{d["coins"][c]["strategies"][n]["return_pct"]:+.2f}%' if n in d["coins"][c]["strategies"] else "-"
+    return table(["Strategy", "BTC falling", "ETH falling", "BTC rising", "ETH rising"],
+                 [[n] + [cell(d, c, n) for d in (fall, rise) for c in ("BTC", "ETH")] for n in names], (1, 2, 3, 4))
+
+
+def summary_section():
+    fall, rise = load(ai_backtest()), load(BULL_FILE)
+    if not fall or not rise:
+        return MISSING
+    return (f'<p>Paper-money returns after fees and slippage, tested with real past prices: {fall["days"]} days of falling prices (to 21 December 2026) and '
+            f'{rise["days"]} days of rising prices (to 1 October 2026).</p>' + two_markets(fall, rise)
+            + f'<p>{RISING_TEXT} The project has not shown that the AI can beat the market.</p>')
+
+
 def ml_section():
     d = load(DATA / "ml_results.json")
     if not d:
@@ -136,7 +154,7 @@ def live_section():
     last = "".join(f'<li><strong>{e(r["coin"])} {e(r["action"])}</strong>: {e(r["reasons"].replace(" | ", "; "))}</li>' for r in log[-3:])
     return (f'<p>{len(log)} decisions logged, {n} paper trades executed. Paper balance at the last run: '
             f'<strong>{led["last_equity"]:,.2f} USDT</strong>, from {START_CASH:,}.</p>'
-            + table(["Time (UTC)", "Mode", "Coin", "Price", "News", "AI", "Confidence", "Risk check", "Decision"], rows, (3, 6))
+            + table(["Time (UTC)", "Mode", "Coin", "Price", "News or CPI", "AI", "Confidence", "Risk check", "Decision"], rows, (3, 6))
             + f"<h3>The AI's reasons in the latest run</h3><ul>{last}</ul>"
             + '<p class="note">The table shows the live price. The AI analyses the last closed 4-hour candle, so its reasons can quote a slightly different price.</p>'
             + '<p><a href="decision_log.csv">Download the full decision log (CSV)</a></p>')
@@ -184,6 +202,8 @@ def main():
 <h1>AI Crypto Trading Assistant</h1>
 <p class="lead">An LLM reads prices, machine-learning predictions and US inflation (CPI) reports, and suggests a trade. Fixed rules in code decide whether it is allowed. All trades use paper money.</p>
 <p class="links">{nav}</p>
+<p>It is made for small investors who cannot watch the market all day. They get a suggestion with reasons, and they can say yes or no.</p>
+<h2>Main results</h2>{summary_section()}
 <h2>How it works</h2>
 <ol><li>Python fetches BTC, ETH and SOL prices from Binance's public data. The latest US CPI report comes from a small table, checked against the official figures.</li>
 <li>Python calculates the indicators: moving averages, RSI and % change.</li>

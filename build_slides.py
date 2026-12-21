@@ -3,12 +3,11 @@ import csv
 import html
 import subprocess
 
-from build_site import BULL_FILE, CSS, ai_backtest, chart, load, table
+from build_site import BULL_FILE, CSS, RISING_TEXT, ai_backtest, chart, load, table, two_markets
 from config import (COOLDOWN_HOURS, DATA, LOG_FILE, MAX_COIN_PCT, MAX_PCT_PER_TRADE, MAX_TRADES_PER_DAY, MIN_CONFIDENCE,
                     ROOT, SCENARIO_FILE, STOP_LOSS_PCT)
 
 OUT = ROOT / "slides"
-RISING_TEXT = "The AI trader bought more often when prices rose, and made a small profit. It still earned less than holding 10%. AI + ML never traded in either market."
 STYLE = CSS.split("@media")[0] + CSS.split("--s5:#e24d8b;--s6:#0aac23}}")[1] + """
 :root{color-scheme:light}@page{size:1280px 720px;margin:0}body{font-size:25px;line-height:1.45}
 section{width:1280px;height:720px;padding:60px 80px;page-break-after:always;overflow:hidden;position:relative;display:flex;flex-direction:column}
@@ -38,14 +37,6 @@ def own(name, what):
 
 def rows(res, names=None):
     return [[n, f'{s["return_pct"]:+.2f}%', s["trades"], f'{s["avg_invested_pct"]}%'] for n, s in res["strategies"].items() if not names or n in names]
-
-
-def two_markets(fall, rise):
-    """One row per strategy, one column per coin and market."""
-    names = ["AI trader", "AI + ML", "ML only", "MA crossover", "Buy and hold 10%", "Random (average)"]
-    cell = lambda d, c, n: f'{d["coins"][c]["strategies"][n]["return_pct"]:+.2f}%' if n in d["coins"][c]["strategies"] else "-"
-    return table(["Strategy", "BTC falling", "ETH falling", "BTC rising", "ETH rising"],
-                 [[n] + [cell(d, c, n) for d in (fall, rise) for c in ("BTC", "ETH")] for n in names], (1, 2, 3, 4))
 
 
 def main():
