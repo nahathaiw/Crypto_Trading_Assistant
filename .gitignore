@@ -4,3 +4,4 @@ __pycache__/
 .env*
 .groq_env
 data/backup/
+data/history/

@@ -15,3 +15,7 @@ Times are Taipei time. Raw terminal output is in `data/output/`.
 - **19:29** `run_cycle.py --auto`: all HOLD again. The ETH answer was not valid JSON, so the code used HOLD.
 - **19:30** `scenarios.py`: the LLM matched the expected action in 5 of 5 invented situations, including a prompt injection. The risk rules passed 6 of 6. Same input 5 times: HOLD 5.
 - CoinDesk was rate limiting us (HTTP 429), so both live runs used Cointelegraph headlines only.
+- **19:31** Started the 60-day backtest for BTC and ETH (`backtest.py`). Results are added when it finishes.
+- **19:32** Downloaded all hourly BTC and ETH prices from Binance's public archive (`download_history.py`): 81,792 candles per coin, 2017-08-17 to 2026-12-21, 127 hours missing. Saved in `data/history/`, which is not pushed to GitHub.
+- **19:33** Wrote `ARCHITECTURE.md`.
+- **Idea, not built yet:** train a small machine-learning model on this data as an extra backtest baseline.

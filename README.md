@@ -2,7 +2,7 @@
 
 An LLM reads crypto prices and news and suggests BUY, SELL or HOLD with reasons. Fixed rules in code decide whether the trade is allowed. **Paper money only.** A student project, not financial advice.
 
-Results: see the website in `docs/`. History: [LOG.md](LOG.md). Problems and fixes: [BUGS.md](BUGS.md).
+How it works: [ARCHITECTURE.md](ARCHITECTURE.md). Results: see the website in `docs/`. History: [LOG.md](LOG.md). Problems and fixes: [BUGS.md](BUGS.md).
 
 ## Run it
 
@@ -29,6 +29,7 @@ python build_site.py               # rebuild docs/index.html
 | `ledger.py` | Paper ledger, risk rules, stop-loss |
 | `run_cycle.py` | One live cycle |
 | `scenarios.py`, `backtest.py`, `tests.py` | Evaluation |
+| `download_history.py` | Downloads hourly price history |
 | `build_site.py` | Builds the website from `data/` |
 
 ## AI use

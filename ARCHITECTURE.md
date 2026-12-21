@@ -1,0 +1,122 @@
+# Architecture
+
+**Main idea: the LLM suggests, the code decides.** The LLM never touches the balance. It returns a JSON suggestion, and fixed Python rules decide whether a paper trade is allowed.
+
+## The live flow
+
+One run of `python run_cycle.py` does this:
+
+```
+   Binance public data                 News RSS feeds
+   (BTC, ETH, SOL)                     (CoinDesk, Cointelegraph)
+          |                                   |
+          v                                   |
+ 1. STOP-LOSS CHECK                           |
+    sell anything 5% below its buy price      |
+          |                                   |
+          v                                   v
+ 2. INDICATORS (Python)              3. NEWS SENTIMENT (LLM call 1)
+    SMA20, SMA50, RSI14,                positive / neutral / negative
+    24h and 7d % change                 + one-sentence summary
+          |                                   |
+          +-----------------+-----------------+
+                            v
+              4. RECOMMENDATION (LLM call 2)
+                 JSON: action, size, confidence, reasons
+                            |
+                            v
+              5. VALIDATION (Python)
+                 bad JSON or bad numbers -> HOLD
+                 size cut to 10% at most
+                            |
+                            v
+              6. RISK RULES (Python) ---- blocked ----+
+                            | allowed                 |
+                            v                         |
+              7. MODE                                 |
+                 approval: I answer y or n -- n ------+
+                 auto: continues by itself            |
+                            | yes                     |
+                            v                         |
+              8. PAPER TRADE                          |
+                 live price + fee + slippage          |
+                            |                         |
+                            v                         v
+              9. LOG: every decision goes to decision_log.csv
+```
+
+Step 1 runs once per cycle. Steps 2 to 9 repeat for each coin.
+
+## Who does what
+
+| Job | Done by | Why |
+|---|---|---|
+| Indicators | Python | Exact and repeatable |
+| Reading headlines | LLM | Good at language |
+| Suggesting a trade, with reasons | LLM | Combines numbers and news, explains in plain English |
+| Checking the answer, limits, stop-loss | Python | The LLM cannot change or talk its way around it |
+| Final yes or no in approval mode | Me | A person stays in control |
+
+## Risk rules
+
+All limits are in `config.py`.
+
+| Rule | Value |
+|---|---|
+| Largest buy | 10% of the total balance |
+| Trades per day | 3 (stop-loss sales do not count) |
+| Lowest confidence accepted | 60 |
+| Stop-loss | 5% below the average buy price |
+| SELL | Only if the coin is held; closes the whole position |
+| Invalid LLM answer | Becomes HOLD |
+| Costs per trade | 0.1% fee and 0.05% slippage |
+
+## Files
+
+```
+config.py             settings and risk limits, used by every file
+market.py             prices, headlines, indicators            (steps 2, 3)
+llm.py                the two prompts, and answer validation   (steps 3, 4, 5)
+ledger.py             balance, risk rules, stop-loss, trades   (steps 1, 6, 8)
+run_cycle.py          runs the whole flow and writes the log   (all steps)
+
+tests.py              checks the code offline, without the LLM
+scenarios.py          gives the LLM invented situations with a known expected answer
+backtest.py           replays 60 past days against simple baselines
+download_history.py   downloads hourly BTC and ETH prices since 2017
+
+build_site.py         turns the saved results into docs/index.html
+
+data/                 ledger, decision log and results
+docs/                 the website that GitHub Pages shows
+.groq_env             my Groq key; git ignores it
+```
+
+## The backtest flow
+
+```
+past 4h candles -> once a day: indicators -> LLM (news set to "neutral")
+                -> same validation and risk rules -> trade at the NEXT candle's open
+                -> compare with buy and hold, MA crossover and random trading
+```
+
+- Each decision only uses candles that had already closed.
+- The live run and the backtest share the same prompt, validation, risk rules and ledger.
+- Old headlines are not available, so the backtest measures the LLM on prices only.
+- LLM answers are saved, so an interrupted run can continue without asking again.
+
+## From results to website
+
+```
+run_cycle.py  -> data/decision_log.csv, data/ledger.json --+
+scenarios.py  -> data/scenarios.json ----------------------+-> build_site.py -> docs/index.html -> GitHub Pages
+backtest.py   -> data/backtest.json -----------------------+
+```
+
+The website is a static page. It shows saved results and cannot trade or call the LLM, so the Groq key is never on it.
+
+## Known limits
+
+- The program runs only when I start it, so the stop-loss is only checked then.
+- The LLM is not told which coins are held.
+- `download_history.py` is not connected to the trading flow yet.
