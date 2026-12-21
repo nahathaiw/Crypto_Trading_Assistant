@@ -1,7 +1,8 @@
 """Settings and risk rules. They live in code, so the LLM cannot change them."""
+import os
 from pathlib import Path
 
-MODEL = "groq:openai/gpt-oss-120b"
+MODEL = os.environ.get("CRYPTO_MODEL", "groq:openai/gpt-oss-120b")      # another model writes its own result files
 COINS = {"BTC": "BTCUSDT", "ETH": "ETHUSDT", "SOL": "SOLUSDT"}
 INTERVAL = "4h"
 DATA_API = "https://data-api.binance.vision/api/v3"
@@ -24,8 +25,9 @@ DOCS = ROOT / "docs"
 LEDGER_FILE = DATA / "ledger.json"
 LOG_FILE = DATA / "decision_log.csv"
 SCENARIO_FILE = DATA / "scenarios.json"
-BACKTEST_FILE = DATA / "backtest.json"
+_TAG = "" if MODEL.startswith("groq:openai/gpt-oss-120b") else "_" + MODEL.replace(":", "-").replace("/", "-")
+BACKTEST_FILE = DATA / f"backtest{_TAG}.json"
 LONG_BACKTEST_FILE = DATA / "backtest_long.json"
 HEADLINE_FILE = DATA / "headlines.csv"
 OUTCOME_FILE = DATA / "outcomes.csv"
-CACHE_FILE = DATA / "backtest_llm_cache.json"
+CACHE_FILE = DATA / f"backtest_llm_cache{_TAG}.json"
