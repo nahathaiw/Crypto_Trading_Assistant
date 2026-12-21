@@ -3,12 +3,27 @@ import csv
 import html
 import subprocess
 
-from build_site import BULL_FILE, CSS, RISING_TEXT, ai_backtest, chart, load, table, two_markets
+from build_site import BULL_FILE, RISING_TEXT, ai_backtest, chart, load, table, two_markets
 from config import (COOLDOWN_HOURS, DATA, LOG_FILE, MAX_COIN_PCT, MAX_PCT_PER_TRADE, MAX_TRADES_PER_DAY, MIN_CONFIDENCE,
                     ROOT, SCENARIO_FILE, STOP_LOSS_PCT)
 
 OUT = ROOT / "slides"
-STYLE = CSS.split("@media")[0] + CSS.split("--s5:#e24d8b;--s6:#0aac23}}")[1] + """
+STYLE = """
+:root{color-scheme:light dark;--bg:#fff;--ink:#191919;--dim:#666;--line:#e2e2e2;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17}
+
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,sans-serif}
+main{max-width:820px;margin:auto;padding:56px 20px 80px}h1{font-size:2.3rem;line-height:1.15;margin:0 0 12px}
+h2{margin:56px 0 8px;font-size:1.5rem}h3{margin:28px 0 8px;font-size:1.1rem}.lead{font-size:1.15rem;color:var(--dim)}
+a{color:var(--s1)}.links a{margin-right:20px;font-weight:600}.note{color:var(--dim);font-size:.9rem}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.88rem}th,td{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--dim);font-weight:500}.num{text-align:right;font-variant-numeric:tabular-nums}
+figure{margin:12px 0}figcaption{font-weight:600}.legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:.85rem;margin:6px 0}
+.legend i,.tip i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.b1{background:var(--s1)}.b2{background:var(--s2)}.b3{background:var(--s3)}.b4{background:var(--s4)}.b5{background:var(--s5)}.b6{background:var(--s6)}
+.plot{position:relative}svg{width:100%;height:auto;display:block}svg text{fill:var(--dim);font-size:12px}.grid{stroke:var(--line)}
+path{fill:none;stroke-width:2;stroke-linejoin:round}.s1{stroke:var(--s1)}.s2{stroke:var(--s2)}.s3{stroke:var(--s3)}.s4{stroke:var(--s4)}.s5{stroke:var(--s5)}.s6{stroke:var(--s6)}
+.cross{stroke:var(--dim)}.tip{position:absolute;top:8px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:.8rem;pointer-events:none;white-space:nowrap}
+[hidden]{display:none}
 :root{color-scheme:light}@page{size:1280px 720px;margin:0}body{font-size:25px;line-height:1.45}
 section{width:1280px;height:720px;padding:60px 80px;page-break-after:always;overflow:hidden;position:relative;display:flex;flex-direction:column}
 section:last-child{page-break-after:auto}h1{font-size:64px;margin:auto 0 16px}h2{font-size:42px;line-height:1.15;margin:0 0 26px}

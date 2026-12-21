@@ -21,10 +21,19 @@ def load(path):
     return json.loads(path.read_text()) if path.exists() else None
 
 
+def cell(c):
+    """Style only: buy/sell/hold as a tag, signed percentages as a gain or a loss."""
+    if c in ("BUY", "SELL", "HOLD"):
+        return f'<span class="tag {c}">{c}</span>'
+    if str(c)[:1] in "+-" and str(c).endswith("%") and float(c[:-1]):
+        return f'<span class="{"gain" if c[0] == "+" else "loss"}">{e(c)}</span>'
+    return e(c)
+
+
 def table(head, rows, numeric=()):
     cls = lambda i: ' class="num"' if i in numeric else ""
     return ('<div class="scroll"><table><thead><tr>' + "".join(f"<th{cls(i)}>{e(h)}</th>" for i, h in enumerate(head))
-            + "</tr></thead><tbody>" + "".join("<tr>" + "".join(f"<td{cls(i)}>{e(c)}</td>" for i, c in enumerate(r))
+            + "</tr></thead><tbody>" + "".join("<tr>" + "".join(f"<td{cls(i)}>{cell(c)}</td>" for i, c in enumerate(r))
                                                + "</tr>" for r in rows) + "</tbody></table></div>")
 
 
@@ -142,40 +151,78 @@ def scenario_section():
               f'{e(", ".join(f"{k} {v}" for k, v in d["consistency"].items()))}.</p>')
 
 
-def live_section():
+def dashboard():
+    """Balance, charts, positions, signals and history, in that order. Returns (panels, time of the last run)."""
     led = load(LEDGER_FILE)
     if not led or not LOG_FILE.exists():
-        return MISSING
+        return '<p class="empty">No live run yet. The dashboard appears after the first run.</p>', ""
     with LOG_FILE.open() as f:
         log = list(csv.DictReader(f))
-    n = sum(r["decision"] == "executed" for r in log)
+    n, equity, last = sum(r["decision"] == "executed" for r in log), led["last_equity"], log[-1]["time"]
+    pnl, held = equity - START_CASH, {c: q for c, q in led["qty"].items() if q > 0}
+    sign = "gain" if round(pnl, 2) > 0 else "loss" if round(pnl, 2) < 0 else ""
+    kpis = (("Portfolio value", f"{equity:,.2f}", "USDT, paper money"),
+            ("Profit or loss", f'<span class="{sign}">{pnl:+,.2f}</span>', f"{pnl / START_CASH * 100:+.2f}% since the start"),
+            ("Open positions", len(held), f'{led["cash"]:,.2f} USDT in cash'),
+            ("Paper trades", n, f"from {len(log)} AI decisions"))
+    positions = table(["Coin", "Amount", "Last price", "Value (USDT)", "Return"], [[c, f"{q:.6f}", f'{led["last_prices"][c]:,.2f}', f'{q * led["last_prices"][c]:,.2f}',
+        f'{(q * led["last_prices"][c] / led["cost"][c] - 1) * 100:+.2f}%'] for c, q in held.items()], (1, 2, 3, 4)) if held else '<p class="empty">No open positions. The whole balance is in cash.</p>'
+    signals = "".join(f'<article><header><b>{e(r["coin"])}</b>{cell(r["action"])}<span class="note">confidence {float(r["confidence"]):g} · {float(r["price"]):,.2f} USDT</span></header><ul>'
+                      + "".join(f"<li>{e(x)}</li>" for x in r["reasons"].split(" | ")) + "</ul></article>" for r in log[-3:])
     rows = [[r["time"][:16].replace("T", " "), r["mode"], r["coin"], f'{float(r["price"]):,.2f}', r["sentiment"], r["action"],
              f'{float(r["confidence"]):g}', r["risk_check"], r["decision"]] for r in reversed(log[-30:])]
-    last = "".join(f'<li><strong>{e(r["coin"])} {e(r["action"])}</strong>: {e(r["reasons"].replace(" | ", "; "))}</li>' for r in log[-3:])
-    return (f'<p>{len(log)} decisions logged, {n} paper trades executed. Paper balance at the last run: '
-            f'<strong>{led["last_equity"]:,.2f} USDT</strong>, from {START_CASH:,}.</p>'
+    charts = "".join(f'<section class="panel"><h2>Backtest, {name} market</h2>{chart("BTC", d["coins"]["BTC"])}</section>'
+                     for name, d in (("falling", load(ai_backtest())), ("rising", load(BULL_FILE))) if d)
+    return ('<dl class="kpis">' + "".join(f"<div><dt>{k}</dt><dd>{v}<small>{x}</small></dd></div>" for k, v, x in kpis) + f'</dl><div class="grid2">{charts}'
+            f'<section class="panel wide"><h2>Open positions</h2>{positions}</section>'
+            f'<section class="panel wide"><h2>Latest AI signals</h2><div class="signals">{signals}</div></section>'
+            '<section class="panel wide"><h2>Decision history</h2>'
             + table(["Time (UTC)", "Mode", "Coin", "Price", "News or CPI", "AI", "Confidence", "Risk check", "Decision"], rows, (3, 6))
-            + f"<h3>The AI's reasons in the latest run</h3><ul>{last}</ul>"
-            + '<p class="note">The table shows the live price. The AI analyses the last closed 4-hour candle, so its reasons can quote a slightly different price.</p>'
-            + '<p><a href="decision_log.csv">Download the full decision log (CSV)</a></p>')
+            + '<p class="note">The table shows the live price. The AI analyses the last closed 4-hour candle, so its reasons can quote a slightly different price. '
+            '<a href="decision_log.csv">Download the full decision log (CSV)</a></p></section></div>'), last
 
 
-CSS = """
-:root{color-scheme:light dark;--bg:#fff;--ink:#191919;--dim:#666;--line:#e2e2e2;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17}
-@media(prefers-color-scheme:dark){:root{--bg:#191919;--ink:#efefef;--dim:#9c9c9c;--line:#383838;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,sans-serif}
-main{max-width:820px;margin:auto;padding:56px 20px 80px}h1{font-size:2.3rem;line-height:1.15;margin:0 0 12px}
-h2{margin:56px 0 8px;font-size:1.5rem}h3{margin:28px 0 8px;font-size:1.1rem}.lead{font-size:1.15rem;color:var(--dim)}
-a{color:var(--s1)}.links a{margin-right:20px;font-weight:600}.note{color:var(--dim);font-size:.9rem}
-.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.88rem}th,td{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--dim);font-weight:500}.num{text-align:right;font-variant-numeric:tabular-nums}
-figure{margin:12px 0}figcaption{font-weight:600}.legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:.85rem;margin:6px 0}
-.legend i,.tip i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+CSS = r"""
+@font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:400 700;font-display:swap}
+/* Tokens. A light theme only needs a second block, for example :root[data-theme="light"]{...} */
+:root{color-scheme:dark;
+--bg:#0E1116;--surface:#161B22;--raised:#1E252E;--border:#2A323D;--text:#E6EAF0;--muted:#98A2B0;--accent:#E0A84B;--on-accent:#0E1116;--gain:#35B88A;--loss:#E5636A;
+--s1:#338ced;--s2:#e76624;--s3:#1a9fb8;--s4:#d28e05;--s5:#e24d8b;--s6:#8f7ff0;
+--sp1:4px;--sp2:8px;--sp3:12px;--sp4:16px;--sp6:24px;--sp8:32px;--sp12:48px;--r1:4px;--r2:8px;--bar:56px;
+--font:Inter,"IBM Plex Sans",system-ui,sans-serif;--fs-key:28px;--fs-h1:20px;--fs-h2:18px;--fs-h3:15px;--fs-body:15px;--fs-data:13px;--fs-label:12px}
+*{box-sizing:border-box}html{scroll-padding-top:calc(var(--bar) + var(--sp4))}
+body{margin:0;background:var(--bg);color:var(--text);font:var(--fs-body)/1.6 var(--font)}
+a{color:var(--text);text-underline-offset:3px}a:hover{color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.bar{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--border)}
+.bar>div{max-width:1280px;min-height:var(--bar);margin:auto;padding:var(--sp2) var(--sp6);display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2) var(--sp4)}
+h1{font-size:var(--fs-h1);line-height:1.2;margin:0}.badge{font-size:var(--fs-label);font-weight:600;border:1px solid var(--border);background:var(--raised);border-radius:var(--r1);padding:var(--sp1) var(--sp2);white-space:nowrap}
+.badge.mode{border-color:var(--text)}.badge.stale{border-style:dashed}
+.links{display:flex;gap:var(--sp2);margin-left:auto}.links a{display:inline-flex;align-items:center;min-height:36px;padding:0 var(--sp3);border:1px solid var(--border);border-radius:var(--r1);font-size:var(--fs-data);font-weight:600;text-decoration:none}
+.links a.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+main{max-width:1280px;margin:auto;padding:var(--sp6) var(--sp6) var(--sp12)}
+h2{margin:var(--sp12) 0 var(--sp2);font-size:var(--fs-h2);line-height:1.3}h3{margin:var(--sp6) 0 var(--sp2);font-size:var(--fs-h3)}
+p,li{max-width:76ch}.lead{margin:0 0 var(--sp6);color:var(--muted)}.note{color:var(--muted);font-size:var(--fs-data)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--sp3);margin:0}.kpis div,.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--r2);padding:var(--sp4)}
+.kpis dt{color:var(--muted);font-size:var(--fs-label)}.kpis dd{margin:var(--sp1) 0 0;font-size:var(--fs-key);font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}.kpis small{display:block;margin-top:var(--sp1);font-size:var(--fs-label);font-weight:400;color:var(--muted)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp3);margin-top:var(--sp3)}.panel{min-width:0}.panel.wide{grid-column:1/-1}.panel h2{margin:0 0 var(--sp3);font-size:var(--fs-h3)}.panel figure{margin:0}.panel>:last-child{margin-bottom:0}
+.empty{border:1px dashed var(--border);border-radius:var(--r1);padding:var(--sp4);color:var(--muted);font-size:var(--fs-data)}
+.scroll{overflow:auto}.panel .scroll{max-height:420px}table{border-collapse:separate;border-spacing:0;width:100%;font-size:var(--fs-data);line-height:1.4}
+th,td{text-align:left;padding:var(--sp2) var(--sp3);border-bottom:1px solid var(--border);vertical-align:top}th{position:sticky;top:0;background:var(--raised);color:var(--muted);font-size:var(--fs-label);font-weight:500;white-space:nowrap}
+tbody tr:hover td{background:var(--raised)}.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gain{color:var(--gain)}.loss{color:var(--loss)}.gain::before{content:"\25B2\00A0";font-size:.7em}.loss::before{content:"\25BC\00A0";font-size:.7em}
+.tag{display:inline-block;min-width:60px;padding:0 var(--sp2);border:1px solid var(--muted);border-radius:var(--r1);font-size:var(--fs-label);font-weight:600;line-height:20px;text-align:center}
+.tag.BUY{background:var(--gain);border-color:var(--gain);color:var(--on-accent)}.tag.BUY::before{content:"\25B2\00A0"}.tag.SELL{border-color:var(--loss);color:var(--loss)}.tag.SELL::before{content:"\25BC\00A0"}
+.signals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp4)}.signals header{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2)}.signals ul{margin:var(--sp2) 0 0;padding-left:var(--sp4);font-size:var(--fs-data)}.signals b{font-size:var(--fs-h3)}
+figcaption{font-weight:600}.legend{display:flex;flex-wrap:wrap;gap:var(--sp1) var(--sp4);font-size:var(--fs-label);color:var(--muted);margin:var(--sp2) 0}
+.legend i,.tip i{display:inline-block;width:14px;height:3px;margin-right:6px;vertical-align:middle}
 .b1{background:var(--s1)}.b2{background:var(--s2)}.b3{background:var(--s3)}.b4{background:var(--s4)}.b5{background:var(--s5)}.b6{background:var(--s6)}
-.plot{position:relative}svg{width:100%;height:auto;display:block}svg text{fill:var(--dim);font-size:12px}.grid{stroke:var(--line)}
-path{fill:none;stroke-width:2;stroke-linejoin:round}.s1{stroke:var(--s1)}.s2{stroke:var(--s2)}.s3{stroke:var(--s3)}.s4{stroke:var(--s4)}.s5{stroke:var(--s5)}.s6{stroke:var(--s6)}
-.cross{stroke:var(--dim)}.tip{position:absolute;top:8px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:.8rem;pointer-events:none;white-space:nowrap}
+.chart{max-width:860px}.plot{position:relative}svg{width:100%;height:auto;display:block}svg text{fill:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}.grid{stroke:var(--border)}
+path{fill:none;stroke-width:2;stroke-linejoin:round}.s1{stroke:var(--s1);stroke-width:3}.s2{stroke:var(--s2)}.s3{stroke:var(--s3)}.s4{stroke:var(--s4);stroke-dasharray:5 3}.s5{stroke:var(--s5)}.s6{stroke:var(--s6)}
+.cross{stroke:var(--muted)}.tip{position:absolute;top:var(--sp2);background:var(--raised);border:1px solid var(--border);border-radius:var(--r1);padding:var(--sp2) var(--sp3);font-size:var(--fs-label);font-variant-numeric:tabular-nums;pointer-events:none;white-space:nowrap}
 [hidden]{display:none}
+@media(max-width:1000px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2,.signals{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){:root{--fs-key:20px}main{padding:var(--sp4) var(--sp3) var(--sp8)}.bar>div{padding:var(--sp2) var(--sp3)}.links{width:100%;margin:0}.links a{flex:1;justify-content:center;min-height:44px}.kpis{gap:var(--sp2)}.kpis div,.panel{padding:var(--sp3)}svg text{font-size:20px}#age{display:none}html{scroll-padding-top:120px}}
+@media(prefers-reduced-motion:no-preference){tbody td{transition:background-color .12s}}
 """
 JS = """
 document.querySelectorAll('.chart').forEach(f=>{
@@ -186,6 +233,8 @@ document.querySelectorAll('.chart').forEach(f=>{
   t.innerHTML='<b>'+d.times[i].slice(0,16).replace('T',' ')+' UTC</b>'+d.names.map((s,k)=>'<div><i class="b'+d.slots[k]+'"></i>'+s+': '+d.curves[k][i].toLocaleString()+'</div>').join('');
   const px=x/%d*b.width;t.style.left=(px>b.width/2?Math.max(0,px-t.offsetWidth-12):px+12)+'px'};
  p.onpointerleave=()=>{c.toggleAttribute('hidden',true);t.hidden=true}});
+const a=document.getElementById('age');if(a&&a.dateTime){const h=(Date.now()-new Date(a.dateTime))/36e5,old=h>=24;
+ a.textContent=(old?'Stale data: ':'Updated ')+(h<1?'less than 1 hour':h<48?Math.floor(h)+' h':Math.floor(h/24)+' days')+' ago';a.classList.toggle('stale',old)}
 """ % (W, L, W - L - R, L, W - L - R, W)
 
 
@@ -196,13 +245,14 @@ def main():
         shutil.copy(LOG_FILE, DOCS / "decision_log.csv")
     links = load(ROOT / "site_links.json") or {}
     names = {"video": "Watch the demo", "slides": "Presentation (PDF)", "repo": "Source code"}
-    nav = "".join(f'<a href="{e(links[k])}">{n}</a>' for k, n in names.items() if links.get(k))
+    panels, last = dashboard()
+    nav = "".join(f'<a href="{e(links[k])}"{" class=primary" if k == "video" else ""}>{n}</a>' for k, n in names.items() if links.get(k))
     page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI Crypto Trading Assistant</title><style>{CSS}</style></head><body><main>
-<h1>AI Crypto Trading Assistant</h1>
-<p class="lead">An LLM reads prices, machine-learning predictions and US inflation (CPI) reports, and suggests a trade. Fixed rules in code decide whether it is allowed. All trades use paper money.</p>
-<p class="links">{nav}</p>
-<p>It is made for small investors who cannot watch the market all day. They get a suggestion with reasons, and they can say yes or no.</p>
+<title>AI Crypto Trading Assistant</title><style>{CSS}</style></head><body>
+<header class="bar"><div><h1>AI Crypto Trading Assistant</h1><span class="badge mode">PAPER TRADING · no real money</span>
+<time class="badge" id="age" datetime="{e(last)}">Last run {e(last[:16].replace("T", " "))} UTC</time><nav class="links">{nav}</nav></div></header><main>
+<p class="lead">An LLM reads prices, machine-learning predictions and US inflation (CPI) reports, and suggests a trade. Fixed rules in code decide whether it is allowed. It is made for small investors who cannot watch the market all day. They get a suggestion with reasons, and they can say yes or no.</p>
+{panels}
 <h2>Main results</h2>{summary_section()}
 <h2>How it works</h2>
 <ol><li>Python fetches BTC, ETH and SOL prices from Binance's public data. The latest US CPI report comes from a small table, checked against the official figures.</li>
@@ -211,7 +261,6 @@ def main():
 <li>The LLM ({e(MODEL.split(":", 1)[1])}) reads all of this, then returns BUY, SELL or HOLD as JSON with its reasons.</li>
 <li>The code checks the answer: at most {MAX_PCT_PER_TRADE}% of the balance per buy and {MAX_COIN_PCT}% per coin, {MAX_TRADES_PER_DAY} buys per day, no new buy for {COOLDOWN_HOURS} hours after a stop-loss, and at least {MIN_CONFIDENCE} confidence. An invalid answer becomes HOLD. A position that falls {STOP_LOSS_PCT}% below its buy price is sold. A trend filter also blocks a buy unless the ML models lean up and the price is above a rising 50-day average.</li>
 <li>In approval mode a person answers y or n in the terminal. In auto mode the paper trade goes through by itself. Every decision is logged.</li></ol>
-<h2>Live paper trading</h2>{live_section()}
 <h2>Machine-learning models</h2>{ml_section()}
 <h2>Test scenarios</h2>{scenario_section()}
 <h2>Backtest in a falling market</h2>{backtest_section(ai_backtest())}
