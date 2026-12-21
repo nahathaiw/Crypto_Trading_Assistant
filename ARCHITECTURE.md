@@ -12,7 +12,7 @@
        |                                             +--> save new headlines, every hour
        v                                             v
   +--------------------------------------------------------+
-  |  FILE LOCK: only one program changes the files at once  |
+  |  FILE LOCK: only one program changes the files at once |
   +--------------------------------------------------------+
        |                       |                      |
        v                       v                      v
