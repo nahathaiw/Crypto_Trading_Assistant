@@ -182,6 +182,25 @@ def dashboard():
             '<a href="decision_log.csv">Download the full decision log (CSV)</a></p></section></div>'), last
 
 
+def demo_section():
+    """Replay of the saved rising-market backtest. The browser only reveals saved results, nothing is calculated live."""
+    d = load(BULL_FILE)
+    if not d:
+        return MISSING
+    out = []
+    for k, (coin, res) in enumerate(d["coins"].items()):
+        log = [[x["time"], x["action"], x["confidence"], x["risk_check"], x["reasons"]] for x in res["decisions"]["AI trader"]]
+        data = json.dumps(log).replace("<", "\\u003c")
+        rows = "".join(f"<tr><td>{e(s)}</td><td class=num></td><td class=num></td></tr>" for s in SERIES if s in res["strategies"])
+        out.append(f'<div class="run grid2" data-coin="{e(coin)}"{" hidden" if k else ""}><section class="panel">{chart(coin, res)}</section><section class="panel"><h2>Comparison</h2>'
+                   f'<div class="scroll"><table><thead><tr><th>Strategy</th><th class="num">Balance (USDT)</th><th class="num">Return</th></tr></thead><tbody>{rows}</tbody></table></div></section>'
+                   f'<section class="panel wide"><h2>What the AI trader decided</h2><div class="say"></div></section><script type="application/json" class="log">{data}</script></div>')
+    coins = "".join(f'<button type="button" data-pick="{e(c)}" aria-pressed="{"false" if k else "true"}">{e(c)}</button>' for k, c in enumerate(d["coins"]))
+    return (f'<h2>Demo: the AI in a rising market</h2><p>Press Run to replay {d["days"]} days, from {d["coins"]["BTC"]["times"][0][:10]} to {d["coins"]["BTC"]["times"][-1][:10]}. '
+            'Every strategy starts with the same paper money.</p><p class="note">This replays a saved backtest with real past prices and real AI answers. It is not live trading. The AI had no CPI report for these dates, and the trend filter was off.</p>'
+            f'<div class="controls"><button type="button" id="play" class="primary">Run</button><button type="button" id="again">Restart</button>{coins}<output id="day"></output></div>' + "".join(out))
+
+
 CSS = r"""
 @font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:400 700;font-display:swap}
 /* Tokens. A light theme only needs a second block, for example :root[data-theme="light"]{...} */
@@ -219,9 +238,12 @@ figcaption{font-weight:600}.legend{display:flex;flex-wrap:wrap;gap:var(--sp1) va
 .chart{max-width:860px}.plot{position:relative}svg{width:100%;height:auto;display:block}svg text{fill:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}.grid{stroke:var(--border)}
 path{fill:none;stroke-width:2;stroke-linejoin:round}.s1{stroke:var(--s1);stroke-width:3}.s2{stroke:var(--s2)}.s3{stroke:var(--s3)}.s4{stroke:var(--s4);stroke-dasharray:5 3}.s5{stroke:var(--s5)}.s6{stroke:var(--s6)}
 .cross{stroke:var(--muted)}.tip{position:absolute;top:var(--sp2);background:var(--raised);border:1px solid var(--border);border-radius:var(--r1);padding:var(--sp2) var(--sp3);font-size:var(--fs-label);font-variant-numeric:tabular-nums;pointer-events:none;white-space:nowrap}
-[hidden]{display:none}
+.tabs{display:flex;gap:var(--sp2)}.tabs button,.controls button{min-height:36px;padding:0 var(--sp4);border:1px solid var(--border);border-radius:var(--r1);background:var(--raised);color:var(--text);font:600 var(--fs-data) var(--font);cursor:pointer}
+.tabs button[aria-pressed=true],.controls button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}.controls button.primary{min-width:88px;background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2)}.controls output{margin-left:var(--sp2);font-weight:600;font-variant-numeric:tabular-nums}.say{min-height:120px}.say ul{margin:var(--sp2) 0 0;padding-left:var(--sp4);font-size:var(--fs-data)}.run.busy .plot{pointer-events:none}
+[hidden]{display:none!important}
 @media(max-width:1000px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2,.signals{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){:root{--fs-key:20px}main{padding:var(--sp4) var(--sp3) var(--sp8)}.bar>div{padding:var(--sp2) var(--sp3)}.links{width:100%;margin:0}.links a{flex:1;justify-content:center;min-height:44px}.kpis{gap:var(--sp2)}.kpis div,.panel{padding:var(--sp3)}svg text{font-size:20px}#age{display:none}html{scroll-padding-top:120px}}
+@media(max-width:600px){:root{--fs-key:20px}main{padding:var(--sp4) var(--sp3) var(--sp8)}.bar>div{padding:var(--sp2) var(--sp3)}.links{width:100%;margin:0}.links a{flex:1;justify-content:center;min-height:44px}.kpis{gap:var(--sp2)}.kpis div,.panel{padding:var(--sp3)}svg text{font-size:16px}.tabs{width:100%}.tabs button,.controls button{flex:1;min-height:44px}.controls output{flex-basis:100%;margin:0}#age{display:none}html{scroll-padding-top:120px}}
 @media(prefers-reduced-motion:no-preference){tbody td{transition:background-color .12s}}
 """
 JS = """
@@ -238,6 +260,31 @@ const a=document.getElementById('age');if(a&&a.dateTime){const h=(Date.now()-new
 """ % (W, L, W - L - R, L, W - L - R, W)
 
 
+DEMO_JS = r"""
+(()=>{const $=q=>document.querySelector(q),all=q=>[...document.querySelectorAll(q)],esc=x=>{const n=document.createElement('i');n.textContent=x;return n.innerHTML};
+const tab=n=>{$('#dash').hidden=n!='demo'?false:true;$('#demo-view').hidden=n!='demo';all('.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab==n))};
+all('.tabs button').forEach(b=>b.onclick=()=>{history.replaceState(null,'',b.dataset.tab=='demo'?'#demo':location.pathname);tab(b.dataset.tab);scrollTo(0,0)});tab(location.hash=='#demo'?'demo':'dash');
+if(!$('#play'))return;
+const SECONDS=30,runs=all('.run').map(el=>{const d=JSON.parse(el.querySelector('.chart script').textContent),paths=[...el.querySelectorAll('.chart path')];
+ return{el,d,paths,pts:paths.map(p=>p.getAttribute('d').slice(1).split('L')),log:JSON.parse(el.querySelector('.log').textContent),rows:[...el.querySelectorAll('tbody tr')],shown:-2}});
+let cur=runs[0],pos=0,on=false,then=0;const n=()=>cur.d.times.length-1;
+function draw(){const i=Math.floor(pos),t=cur.d.times[i];cur.el.classList.toggle('busy',i<n());
+ cur.paths.forEach((p,k)=>p.setAttribute('d','M'+cur.pts[k].slice(0,i+1).join('L')));
+ cur.rows.forEach((r,k)=>{const v=cur.d.curves[k][i],x=(v/cur.d.curves[k][0]-1)*100,c=x.toFixed(2);r.cells[1].textContent=v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  r.cells[2].innerHTML='<span class="'+(+c>0?'gain':+c<0?'loss':'')+'">'+(+c<0?'':'+')+(+c==0?'0.00':c)+'%</span>'});
+ let j=-1;while(j+1<cur.log.length&&Date.parse(cur.log[j+1][0])+144e5<=Date.parse(t))j++;
+ let b=j;while(b>=0&&cur.log[b][1]=='HOLD')b--;
+ if(j!=cur.shown){cur.shown=j;const f=(x,h)=>'<p><b>'+h+'</b> '+x[0].slice(0,10)+' <span class="tag '+x[1]+'">'+x[1]+'</span> <span class="note">confidence '+x[2]+' · '+esc(x[3])+'</span></p><ul>'+x[4].map(y=>'<li>'+esc(y)+'</li>').join('')+'</ul>';
+  cur.el.querySelector('.say').innerHTML=j<0?'<p class="empty">Waiting for the first decision.</p>':f(cur.log[j],'Today')+(b>=0&&b<j?f(cur.log[b],'Last buy or sell answer'):'')}
+ $('#day').textContent='Day '+Math.round(i/6)+' of '+Math.round(n()/6)+' · '+t.slice(0,10);$('#play').textContent=on?'Pause':i>=n()?'Run again':pos?'Continue':'Run'}
+function step(){if(!on)return;const now=performance.now();pos=Math.min(n(),pos+(now-then)/1000*n()/SECONDS);then=now;if(pos>=n())on=false;draw();if(on)requestAnimationFrame(step)}
+$('#play').onclick=()=>{if(!on&&pos>=n())pos=0;on=!on;then=performance.now();draw();if(on)requestAnimationFrame(step)};
+$('#again').onclick=()=>{pos=0;on=false;draw()};
+all('[data-pick]').forEach(b=>b.onclick=()=>{cur=runs.find(r=>r.el.dataset.coin==b.dataset.pick);runs.forEach(r=>r.el.hidden=r!=cur);all('[data-pick]').forEach(x=>x.setAttribute('aria-pressed',x==b));pos=0;on=false;draw()});
+draw()})();
+"""
+
+
 def main():
     DOCS.mkdir(exist_ok=True)
     (DOCS / ".nojekyll").touch()
@@ -250,7 +297,7 @@ def main():
     page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Crypto Trading Assistant</title><style>{CSS}</style></head><body>
 <header class="bar"><div><h1>AI Crypto Trading Assistant</h1><span class="badge mode">PAPER TRADING · no real money</span>
-<time class="badge" id="age" datetime="{e(last)}">Last run {e(last[:16].replace("T", " "))} UTC</time><nav class="links">{nav}</nav></div></header><main>
+<time class="badge" id="age" datetime="{e(last)}">Last run {e(last[:16].replace("T", " "))} UTC</time><nav class="tabs"><button type="button" data-tab="dash" aria-pressed="true">Dashboard</button><button type="button" data-tab="demo" aria-pressed="false">Demo</button></nav><nav class="links">{nav}</nav></div></header><main><div id="dash">
 <p class="lead">An LLM reads prices, machine-learning predictions and US inflation (CPI) reports, and suggests a trade. Fixed rules in code decide whether it is allowed. It is made for small investors who cannot watch the market all day. They get a suggestion with reasons, and they can say yes or no.</p>
 {panels}
 <h2>Main results</h2>{summary_section()}
@@ -279,7 +326,7 @@ def main():
 <li>Slippage is a fixed estimate. The confidence number is the model's own estimate, not a measured probability.</li></ul>
 <h2>AI use</h2><p>Claude (an AI assistant) helped with the proposal and the prototype notebook, and wrote most of the final code and this page. The numbers above come from real runs of the code.</p>
 <p class="note">A student project. Not financial advice.</p>
-</main><script>{JS}</script></body></html>"""
+</div><div id="demo-view" hidden>{demo_section()}</div></main><script>{JS}{DEMO_JS}</script></body></html>"""
     (DOCS / "index.html").write_text(page)
     print(f"Built {DOCS / 'index.html'} ({len(page) // 1024} KB)")
     for name, f in (("live log", LOG_FILE), ("scenarios", SCENARIO_FILE), ("backtest", ai_backtest()), ("longer backtest", LONG_BACKTEST_FILE), ("rising market", BULL_FILE)):
