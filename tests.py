@@ -325,6 +325,13 @@ def test_cpi_surprise():
     assert cpi.surprise({**row, "core_mom": .3}) == "hotter than expected" and cpi.surprise({**row, "cpi_mom": .1}) == "cooler than expected"
 
 
+def test_position_can_be_sent_to_the_llm():
+    led = PaperLedger()
+    prices = {c: np.float64(p) for c, p in P.items()}      # the backtest uses NumPy numbers
+    led.execute(rec(), prices)
+    assert json.loads(json.dumps(led.position("BTC", prices)))["holding"] is True
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in list(globals().items()) if n.startswith("test_")]
     failed = 0

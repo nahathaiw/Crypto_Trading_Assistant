@@ -30,7 +30,7 @@ class PaperLedger:
 
     def position(self, coin, prices):
         """What the LLM is told about the account."""
-        equity, held = self.equity(prices), self.qty[coin] > 0
+        equity, held = self.equity(prices), bool(self.qty[coin] > 0)
         profit = 100 * (self.qty[coin] * prices[coin] / self.cost[coin] - 1) if held else 0.0
         return {"holding": held, "exposure_pct": round(self.exposure(coin, prices), 1),
                 "profit_pct": round(profit, 1), "cash_pct": round(100 * self.cash / equity, 1)}

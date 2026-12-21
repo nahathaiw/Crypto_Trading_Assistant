@@ -34,3 +34,5 @@ Found while reviewing the design (2026-12-21).
 | # | Problem | Cause | Fix |
 |---|---|---|---|
 | - | OpenAI refused the first call (error 400) | `gpt-6.1-terra` only accepts its default temperature, and the code asked for 0.2 | The setting is left out for GPT-6 models (`llm.py`) |
+| - | "AI + ML" would have crashed in the backtest after its first buy | "holding" was a NumPy true/false, which cannot be written as JSON | Converted to a normal true/false (`ledger.py`, tested) |
+| - | One test kept trying to reach the LLM | It stopped the cycle by breaking the news step, which CPI mode skips | The test now breaks a later step, and no test can call the LLM |

@@ -37,3 +37,4 @@ Times are Taipei time. Raw terminal output is in `data/output/`.
 - Scenarios with the new model: 5 of 5 as expected, risk rules 8 of 8, same input 5 times: HOLD 5.
 - First live run with the ML predictions (approval mode): BTC, ETH and SOL all HOLD at confidence 70-72. No approval question was asked. CoinDesk was still rate limiting us.
 - The 60-day AI + ML backtest is paused at my request, to save credit. Finished answers are saved.
+- **20:18** Replaced the news headlines with US CPI (inflation) reports, my idea: CoinDesk kept blocking us, SOL had no headlines, and CPI has a history, so it also works in the backtest. The news code is kept (`EVENTS` in `config.py`). Tested with a fake LLM only.
